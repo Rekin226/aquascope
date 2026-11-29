@@ -138,6 +138,11 @@ With a model, the model reads your replies into the same values; it cannot skip 
    `--style style.yaml` sets the organisation, project, names and logo. The raw record and
    the raw samples live in the workbook and the notebook; the documents say
    which sheet, and print the evidence tables only.
+   Each newly run step with a result records two fingerprints. `tool_result_sha256`
+   covers the original tool output for comparison with a replay. `sha256` covers the
+   JSON result saved in the workspace, including Studio's annotations and excluding
+   bulk series. Both use the first 16 hexadecimal characters of SHA-256. Older
+   workspaces may lack the original tool fingerprint.
 9. **Follow-up.** A question is answered from the workspace; a change (another
    return period, another statistic, another gauge, the donors) is planned,
    run and re-authored, reusing every step whose arguments and gates did not
@@ -300,10 +305,13 @@ with every change on record (`aquascope.studio.desk`).
   - the other fitted distributions,
   - the largest flood left out,
   - only the most recent 50 or 30 years,
+  - the years from a significant Pettitt change in the annual maxima onward, including the change year,
   - the excluded years put back.
 
-  It is computed from the stored annual maxima with the reported distribution, without a new fetch, and goes
-  in the report under the design flood.
+  The post-change row needs the full stored series of annual peaks and at least ten usable peaks from the
+  change onward. It uses the full-record estimator and return period, including the same L-moments fallback
+  when maximum likelihood is selected. The table is computed from the stored annual maxima without a new
+  fetch and appears in the report under the design flood.
 - **Review and sign-off.** Review comments are kept with their responses in an appendix. Signing as prepared,
   checked or approved fills the document control and moves the status from DRAFT to CHECKED to ISSUED.
 

@@ -103,9 +103,10 @@ def assess_quality(df: pd.DataFrame) -> QualityReport:
                 continue
             diffs = dates.to_series().diff().dropna()
             median_interval = diffs.median()
-            if median_interval.days == 0:
+            if median_interval <= pd.Timedelta(0):
                 continue
-            big_gaps = diffs[diffs > median_interval * 3]
+            # The report stores whole days, so a shorter gap would appear as zero days.
+            big_gaps = diffs[(diffs > median_interval * 3) & (diffs >= pd.Timedelta(days=1))]
             for end, gap in big_gaps.nlargest(3).items():
                 temporal_gaps.append({
                     "station": str(station),

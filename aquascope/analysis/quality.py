@@ -197,12 +197,12 @@ def preprocess(df: pd.DataFrame, steps: list[str] | None = None) -> pd.DataFrame
             if "parameter" in result.columns and "value" in result.columns:
                 result["value"] = pd.to_numeric(result["value"], errors="coerce")
                 mask = pd.Series(True, index=result.index)
-                for _, grp in result.groupby("parameter"):
-                    vals = grp["value"]
+                for positions in result.groupby("parameter").indices.values():
+                    vals = result["value"].iloc[positions]
                     q1, q3 = vals.quantile(0.25), vals.quantile(0.75)
                     iqr = q3 - q1
                     outlier_mask = (vals < q1 - 1.5 * iqr) | (vals > q3 + 1.5 * iqr)
-                    mask.loc[outlier_mask[outlier_mask].index] = False
+                    mask.iloc[positions] = ~outlier_mask.to_numpy(dtype=bool, na_value=False)
                 result = result[mask]
                 logger.info("remove_outliers: %d → %d rows", n_before, len(result))
 

@@ -125,7 +125,9 @@ bundle: Word, Excel, figures, notebook, findings and study YAML. Core studies ru
 an API key. Optional model setup is available when you choose to use it. Beyond the design
 flow, a study can test whether the flood is changing, calibrate GR4J at the gauge and run
 "what if" rainfall and warming scenarios, or carry seven CMIP6 models through it to 2050
-([advanced studies](docs/advanced_studies.md)).
+([advanced studies](docs/advanced_studies.md)). A flood-risk study can also map the flood as a
+screening inundation study, export a routed flood wave, screen a drawn reservoir or compare a
+land-use change under the same storm.
 
 The [open archive](https://huggingface.co/datasets/Rekin226/aquascope-gauges) supplies
 station catalogs and mirrored observations; inspect observation refresh status separately
@@ -634,7 +636,7 @@ If you use AquaScope in your research, please cite:
   author  = {Ouédraogo, Abdoul Rachid},
   year    = {2026},
   url     = {https://github.com/Rekin226/aquascope},
-  version = {1.3.0},
+  version = {1.4.0},
   doi     = {10.5281/zenodo.21903143},
   license = {MIT}
 }
@@ -643,7 +645,7 @@ If you use AquaScope in your research, please cite:
 Machine-readable metadata lives in [CITATION.cff](CITATION.cff); GitHub's "Cite this
 repository" button renders it in APA and BibTeX. Every tagged release is archived on
 Zenodo; `10.5281/zenodo.21903143` is the concept DOI that always resolves to the latest
-version (v1.2.0 is [10.5281/zenodo.24125206](https://doi.org/10.5281/zenodo.24125206)).
+version (v1.3.0 is [10.5281/zenodo.24450422](https://doi.org/10.5281/zenodo.24450422)).
 
 ## 📄 License
 

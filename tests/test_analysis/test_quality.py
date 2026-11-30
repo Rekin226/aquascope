@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from aquascope.analysis.quality import (
     QualityReport,
@@ -149,6 +150,23 @@ class TestQualityFlagBreakdown:
 
 
 class TestPreprocessing:
+    @pytest.mark.parametrize("index_kind", ["named", "multi"])
+    def test_fill_missing_preserves_values_without_group_keys(self, index_kind):
+        df = pd.DataFrame({
+            "station_id": ["S", "S", "S", None, "S", None, "S", "EMPTY"],
+            "parameter": ["DO", "DO", "DO", "DO", None, "DO", None, "DO"],
+            "value": ["1", "3", None, "5", "7", None, "invalid", None],
+        }, index=pd.Index(["a", "a", "c", "b", "c", "b", "e", "e"], name="sample"))
+        if index_kind == "multi":
+            df.index = pd.MultiIndex.from_arrays([["batch"] * len(df), df.index], names=["batch", "sample"])
+        original = df.copy()
+        expected = df.assign(value=[1.0, 3.0, 2.0, 5.0, 7.0, np.nan, np.nan, np.nan])
+
+        cleaned = preprocess(df, steps=["fill_missing"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
     def test_remove_duplicates(self):
         df = _make_df(add_dupes=True)
         cleaned = preprocess(df, steps=["remove_duplicates"])

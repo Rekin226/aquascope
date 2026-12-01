@@ -30,6 +30,12 @@ republished. The manifest records source versions and SHA256 hashes, method
 thresholds, the two coverage denominators, station spot checks, output hashes,
 attribution and licences.
 
+The published mean distances are rounded to the nearest millimetre to avoid
+platform-dependent floating-point tails in the files and their hashes. Matching
+and ambiguity checks use the original distances before this reporting step;
+the benchmark's raw CSV output retains full precision. The manifest uses UTF-8
+with LF line endings on every platform.
+
 The workflow defaults to **build only** and keeps a review artifact. An
 explicit publish run uses the Archive's existing `HF_TOKEN` and uploader,
 writing only these three files under the versioned prefix. It leaves the

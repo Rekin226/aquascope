@@ -219,6 +219,8 @@ def download_inputs(folder: str | Path) -> None:
 def _write_archive(out: str | Path, links: pd.DataFrame, candidates: pd.DataFrame, summary: dict) -> dict:
     folder = Path(out) / ARCHIVE_PATH
     folder.mkdir(parents=True, exist_ok=True)
+    # Round only persisted evidence, after screening; keep the caller's full precision.
+    candidates = candidates.assign(mean_distance_m=candidates.mean_distance_m.round(3))
     files = {}
     for name, table in [("crosswalk.csv.gz", links), ("candidates.csv.gz", candidates)]:
         buffer = io.BytesIO()
@@ -233,7 +235,7 @@ def _write_archive(out: str | Path, links: pd.DataFrame, candidates: pd.DataFram
                 "adaptation": "Projected source lines; calculated distance/area screens and candidate assignments. "
                               "No source geometry republished. No warranty or endorsement by source providers.",
                 "input_sha256": INPUT_SHA256, "files": files, "summary": summary}
-    (folder / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    (folder / "manifest.json").write_bytes((json.dumps(manifest, indent=2, allow_nan=False) + "\n").encode("utf-8"))
     return manifest
 
 

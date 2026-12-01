@@ -145,3 +145,37 @@ def test_artifacts_have_reproducible_bytes_and_provenance(published):
     for name, info in manifest["files"].items():
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == info["sha256"]
         assert (folder / name).read_bytes()[4:8] == b"\0\0\0\0"  # No gzip wall-clock timestamp.
+
+
+def test_archive_rounds_distances_after_screening_without_mutating_candidates(tmp_path):
+    gpd = pytest.importorskip("geopandas")
+    pd = pytest.importorskip("pandas")
+    shapely = pytest.importorskip("shapely")
+    streams = gpd.GeoDataFrame({
+        "LINKNO": [570000001], "strmOrder": [5], "DSContArea": [100e6],
+        "geometry": [shapely.LineString([(0, 0), (1000, 0)])],
+    }, crs=sw.NZTM)
+    sword = gpd.GeoDataFrame({
+        "reach_id": [57200000011, 57200000021], "river_name": ["A", "B"],
+        "facc": [100, 100], "type": [1, 1],
+        "geometry": [shapely.LineString([(0, y), (1000, y)]) for y in [10.0001, 110.0002]],
+    }, crs=sw.NZTM)
+    links, candidates = sw.crosswalk(streams, sword)
+    original = candidates.copy(deep=True)
+    # The actual gap exceeds 100 m, although its rounded report values do not.
+    assert candidates.mean_distance_m.iloc[1] - candidates.mean_distance_m.iloc[0] > sw.TIE_M
+    assert links.status.tolist() == ["matched"]
+    summary = sw.report(streams, sword, links, candidates)
+    sw._write_archive(tmp_path / "first", links, candidates, summary)
+    pd.testing.assert_frame_equal(candidates, original)
+    folder = tmp_path / "first" / sw.ARCHIVE_PATH
+    exported = pd.read_csv(folder / "candidates.csv.gz")
+    assert exported.mean_distance_m.tolist() == [10.0, 110.0]
+    assert pd.read_csv(folder / "crosswalk.csv.gz").status.tolist() == ["matched"]
+
+    # Coordinate transforms can differ by nanometres across platforms.
+    perturbed = candidates.assign(mean_distance_m=candidates.mean_distance_m + 1e-8)
+    sw._write_archive(tmp_path / "second", links, perturbed, summary)
+    for name in ("crosswalk.csv.gz", "candidates.csv.gz", "manifest.json"):
+        assert (folder / name).read_bytes() == (tmp_path / "second" / sw.ARCHIVE_PATH / name).read_bytes()
+    assert b"\r\n" not in (folder / "manifest.json").read_bytes()

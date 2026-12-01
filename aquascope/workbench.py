@@ -65,10 +65,12 @@ __all__ = [
 def jsonable(obj: Any) -> Any:
     """Convert pandas/numpy results into something ``json.dumps`` accepts.
 
-    NaN and infinity become ``None``: they are not JSON, and in these results
+    Missing pandas values, NaN and infinity become ``None``: they are not JSON, and in these results
     they always mean "no value" (a month with too few observations, a Q5/Q95
     ratio with a zero denominator).
     """
+    if obj is pd.NA or obj is pd.NaT:
+        return None
     if obj is None or isinstance(obj, (str, bool)):
         return obj
     if isinstance(obj, (np.integer,)):

@@ -113,6 +113,43 @@ class TestQualityAssessment:
             {"station": "S", "gap_start": "2020-01-03", "gap_days": 7},
         ]
 
+    @pytest.mark.parametrize("frequency", ["h", "15min"])
+    def test_subdaily_stations_report_multiday_gaps(self, frequency):
+        before = pd.date_range("2020-01-01", periods=24, freq=frequency)
+        after = pd.date_range(before[-1] + pd.Timedelta(days=11), periods=24, freq=frequency)
+        df = pd.DataFrame({"station_id": "S", "reading_datetime": before.append(after)})
+
+        report = assess_quality(df)
+
+        assert report.temporal_gaps == [
+            {"station": "S", "gap_start": "2020-01-01", "gap_days": 11},
+        ]
+        assert "11 days between readings" in print_quality_report(report)
+
+    def test_subdaily_gap_of_one_day_is_reported(self):
+        dates = pd.to_datetime(["2020-01-01 00:00", "2020-01-01 01:00", "2020-01-02 01:00",
+                                "2020-01-02 02:00"])
+        df = pd.DataFrame({"station_id": "S", "sample_datetime": dates})
+
+        assert assess_quality(df).temporal_gaps == [
+            {"station": "S", "gap_start": "2020-01-01", "gap_days": 1},
+        ]
+
+    def test_subdaily_gaps_do_not_produce_zero_day_entries(self):
+        dates = pd.to_datetime(["2020-01-01 00:00", "2020-01-01 01:00", "2020-01-01 12:00",
+                                "2020-01-01 13:00"])
+        df = pd.DataFrame({"station_id": "S", "reading_datetime": dates})
+
+        assert assess_quality(df).temporal_gaps == []
+
+    def test_repeated_observation_time_does_not_create_a_gap(self):
+        df = pd.DataFrame({"station_id": "S", "reading_datetime": ["2020-01-01 00:00"] * 4})
+
+        report = assess_quality(df)
+
+        assert report.n_duplicates == 3
+        assert report.temporal_gaps == []
+
 
 class TestQualityFlagBreakdown:
     def test_counts_and_fractions_when_quality_present(self):

@@ -7,6 +7,11 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- **River reach names** (#721): deployments can configure Overpass to find a named OpenStreetMap waterway near a snapped reach. The card displays its fallback immediately, reuses successful lookups, and links to OpenStreetMap attribution.
+
+- Quality reports detect outages at stations sampled more than once per day, using the observed cadence
+  and reporting gaps of at least one full day.
+
 - Outlier removal selects observations by row position, preserving normal readings that share an index label
   with an outlier after combining parameter tables.
 

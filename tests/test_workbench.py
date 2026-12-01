@@ -9,6 +9,7 @@ numbers they produced behind Streamlit.
 from __future__ import annotations
 
 import json
+from io import StringIO
 
 import numpy as np
 import pandas as pd
@@ -254,6 +255,21 @@ def test_preprocess_reports_what_it_did(quality_frame: pd.DataFrame) -> None:
 def test_preprocess_names_a_step_it_does_not_know() -> None:
     df = pd.DataFrame({"value": [1.0, 2.0]})
     assert wb.preprocess(df, steps=["remove_duplicates", "teleport"])["unknown_steps"] == ["teleport"]
+
+
+def test_preprocess_normalizes_a_csv_without_filling_missing_observations() -> None:
+    df = pd.read_csv(StringIO("parameter,value\nDO,5\nDO,5\nDO,\n"))
+    original = df.copy()
+
+    result = wb.run("preprocess", df, steps=["normalize"])
+
+    assert result["unknown_steps"] == []
+    assert result["n_before"] == result["n_after"] == len(df)
+    pd.testing.assert_series_equal(result["frame"]["value_normalized"],
+                                   pd.Series([0.0, 0.0, np.nan], name="value_normalized"))
+    pd.testing.assert_series_equal(result["frame"]["value"], original["value"])
+    pd.testing.assert_frame_equal(df, original)
+    _strict_json(result)
 
 
 # ── groundwater and aquifer ─────────────────────────────────────────────────

@@ -187,6 +187,40 @@ class TestQualityFlagBreakdown:
 
 
 class TestPreprocessing:
+    @pytest.mark.parametrize("index_kind", ["named", "multi"])
+    def test_normalize_preserves_missing_values_within_each_parameter(self, index_kind):
+        values = ["5", "5", None, "invalid", "7", None, "1", "3", None, None, None, "9"]
+        df = pd.DataFrame({"parameter": ["constant"] * 4 + ["singleton"] * 2 + ["varying"] * 3
+                                       + ["empty"] * 2 + [None], "value": values},
+                          index=pd.Index([f"row-{i % 3}" for i in range(len(values))], name="sample"))
+        if index_kind == "multi":
+            df.index = pd.MultiIndex.from_arrays([["batch"] * len(df), df.index], names=["batch", "sample"])
+        original = df.copy()
+        expected_values = pd.Series([5.0, 5.0, np.nan, np.nan, 7.0, np.nan, 1.0, 3.0, np.nan,
+                                     np.nan, np.nan, 9.0], index=df.index, name="value")
+        expected_normalized = pd.Series([0.0, 0.0, np.nan, np.nan, 0.0, np.nan, -1 / np.sqrt(2),
+                                         1 / np.sqrt(2), np.nan, np.nan, np.nan, np.nan],
+                                        index=df.index, name="value_normalized")
+
+        cleaned = preprocess(df, steps=["normalize"])
+
+        pd.testing.assert_series_equal(cleaned["value"], expected_values)
+        pd.testing.assert_series_equal(cleaned["value_normalized"], expected_normalized)
+        pd.testing.assert_frame_equal(df, original)
+
+    @pytest.mark.parametrize("dtype", ["Float64", "Int64"])
+    def test_normalize_keeps_an_all_missing_nullable_group_missing(self, dtype):
+        df = pd.DataFrame({"parameter": "DO", "value": pd.array([pd.NA] * 3, dtype=dtype)},
+                          index=pd.Index(["a", "a", "b"], name="sample"))
+        original = df.copy()
+
+        cleaned = preprocess(df, steps=["normalize"])
+
+        assert cleaned["value_normalized"].isna().all()
+        pd.testing.assert_series_equal(cleaned["value"], original["value"])
+        pd.testing.assert_index_equal(cleaned.index, original.index)
+        pd.testing.assert_frame_equal(df, original)
+
     def test_remove_duplicates(self):
         df = _make_df(add_dupes=True)
         cleaned = preprocess(df, steps=["remove_duplicates"])

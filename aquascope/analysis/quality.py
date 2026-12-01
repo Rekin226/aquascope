@@ -227,6 +227,8 @@ def preprocess(df: pd.DataFrame, steps: list[str] | None = None) -> pd.DataFrame
                         .mean()
                         .reset_index()
                     )
+                else:
+                    result = result.set_index(dt_col).resample("D")["value"].mean().reset_index()
                 logger.info("resample_daily: resampled to daily mean")
 
         else:

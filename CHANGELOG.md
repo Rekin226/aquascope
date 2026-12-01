@@ -12,6 +12,8 @@ All notable changes to AquaScope are documented here.
 - Quality reports detect outages at stations sampled more than once per day, using the observed cadence
   and reporting gaps of at least one full day.
 
+- Daily preprocessing computes daily means for a table without station or parameter columns.
+
 ## [1.4.0] - 2026-11-29
 
 The Study maps the flood. Flood it now runs as a screening inundation study from the Explorer, CLI or MCP,

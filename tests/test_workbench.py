@@ -9,6 +9,7 @@ numbers they produced behind Streamlit.
 from __future__ import annotations
 
 import json
+from io import StringIO
 
 import numpy as np
 import pandas as pd
@@ -254,6 +255,27 @@ def test_preprocess_reports_what_it_did(quality_frame: pd.DataFrame) -> None:
 def test_preprocess_names_a_step_it_does_not_know() -> None:
     df = pd.DataFrame({"value": [1.0, 2.0]})
     assert wb.preprocess(df, steps=["remove_duplicates", "teleport"])["unknown_steps"] == ["teleport"]
+
+
+def test_preprocess_resamples_an_ungrouped_csv() -> None:
+    csv = """reading_datetime,value
+2020-01-01T00:00:00,1
+2020-01-01T12:00:00,3
+2020-01-02T00:00:00,9
+"""
+    df = pd.read_csv(StringIO(csv))
+    original = df.copy()
+    expected = pd.DataFrame({"reading_datetime": pd.to_datetime(["2020-01-01", "2020-01-02"]),
+                             "value": [2.0, 9.0]})
+    assert "resample_daily" in wb.run("quality", df)["recommended_steps"]
+
+    result = wb.run("preprocess", df, steps=["resample_daily"])
+
+    assert result["unknown_steps"] == []
+    assert result["n_before"] == 3
+    assert result["n_after"] == 2
+    pd.testing.assert_frame_equal(result["frame"], expected)
+    pd.testing.assert_frame_equal(df, original)
 
 
 # ── groundwater and aquifer ─────────────────────────────────────────────────

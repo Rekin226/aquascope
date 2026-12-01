@@ -12,6 +12,11 @@ All notable changes to AquaScope are documented here.
 - Quality reports detect outages at stations sampled more than once per day, using the observed cadence
   and reporting gaps of at least one full day.
 
+- Outlier removal selects observations by row position, preserving normal readings that share an index label
+  with an outlier after combining parameter tables.
+
+- Filling missing values preserves existing numeric observations in rows without a station or parameter key.
+
 - Daily preprocessing computes daily means for a table without station or parameter columns.
 
 ## [1.4.0] - 2026-11-29

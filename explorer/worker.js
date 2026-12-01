@@ -11,7 +11,7 @@ let ready = null;
 // network without them: a place's context layers, a click's river snap and the quick forecast. Several run at
 // once, so those reads no longer queue behind the main worker's record, one sync request after another.
 let lite = false;
-const LITE_TYPES = new Set(["context", "river", "now", "map_command", "scout", "map_explain", "mesh_review",
+const LITE_TYPES = new Set(["hydrocron", "context", "river", "now", "map_command", "scout", "map_explain", "mesh_review",
   "whatif_words", "flood_exposure"]);
 
 function post(type, extra = {}) { self.postMessage({ type, ...extra }); }
@@ -1939,6 +1939,20 @@ json.dumps(_out, default=str)
   post("result", { id, result: JSON.parse(out) });
 }
 
+// Hydrocron transport and decoding live in the shared package, including in a light worker.
+async function hydrocron({ id, ...args }) {
+  delete args.type;
+  const code = (k) => `
+import json
+from js import __aqCall
+from aquascope.hydrocron import swot_observations
+_a = json.loads(__aqCall(${k}, "args"))
+json.dumps(swot_observations(**_a), allow_nan=False)
+`;
+  const out = await runPy({ args: JSON.stringify(args) }, code);
+  post("result", { id, result: JSON.parse(out) });
+}
+
 self.onmessage = async (e) => {
   const m = e.data;
   try {
@@ -1948,6 +1962,7 @@ self.onmessage = async (e) => {
     if (m.type === "analyze") return await analyze(m);
     if (m.type === "anywhere") return await anywhere(m);
     if (m.type === "river") return await river(m);
+    if (m.type === "hydrocron") return await hydrocron(m);
     if (m.type === "evidence") return await evidence(m);
     if (m.type === "now") return await nowNext(m);
     if (m.type === "assess") return await assess(m);

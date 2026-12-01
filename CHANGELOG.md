@@ -7,6 +7,9 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- A shared, keyless Hydrocron client reads SWOT river and lake observations with dates, quality flags and units,
+  with cached HTTP, an Explorer worker entry point and recorded-response tests (#788).
+
 - **River reach names** (#721): deployments can configure Overpass to find a named OpenStreetMap waterway near a snapped reach. The card displays its fallback immediately, reuses successful lookups, and links to OpenStreetMap attribution.
 
 - Quality reports detect outages at stations sampled more than once per day, using the observed cadence

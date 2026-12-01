@@ -187,6 +187,23 @@ class TestQualityFlagBreakdown:
 
 
 class TestPreprocessing:
+    @pytest.mark.parametrize("index_kind", ["named", "multi"])
+    def test_fill_missing_preserves_values_without_group_keys(self, index_kind):
+        df = pd.DataFrame({
+            "station_id": ["S", "S", "S", None, "S", None, "S", "EMPTY"],
+            "parameter": ["DO", "DO", "DO", "DO", None, "DO", None, "DO"],
+            "value": ["1", "3", None, "5", "7", None, "invalid", None],
+        }, index=pd.Index(["a", "a", "c", "b", "c", "b", "e", "e"], name="sample"))
+        if index_kind == "multi":
+            df.index = pd.MultiIndex.from_arrays([["batch"] * len(df), df.index], names=["batch", "sample"])
+        original = df.copy()
+        expected = df.assign(value=[1.0, 3.0, 2.0, 5.0, 7.0, np.nan, np.nan, np.nan])
+
+        cleaned = preprocess(df, steps=["fill_missing"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
     @pytest.mark.parametrize("steps", [None, ["remove_outliers"]], ids=["default", "outliers-only"])
     @pytest.mark.parametrize("index_kind", ["integer", "named", "multi"])
     def test_outlier_removal_preserves_other_rows_with_the_same_index(self, steps, index_kind):

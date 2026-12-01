@@ -187,9 +187,10 @@ def preprocess(df: pd.DataFrame, steps: list[str] | None = None) -> pd.DataFrame
             if "value" in result.columns:
                 result["value"] = pd.to_numeric(result["value"], errors="coerce")
                 if "parameter" in result.columns and "station_id" in result.columns:
-                    result["value"] = result.groupby(["station_id", "parameter"])["value"].transform(
+                    filled_values = result.groupby(["station_id", "parameter"])["value"].transform(
                         lambda s: s.fillna(s.median())
                     )
+                    result["value"] = result["value"].fillna(filled_values)
                 else:
                     result["value"] = result["value"].fillna(result["value"].median())
                 logger.info("fill_missing: filled NaN values with group median")

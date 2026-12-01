@@ -796,7 +796,7 @@ def cmd_run(args: argparse.Namespace) -> None:
 
 def cmd_run_study(args: argparse.Namespace) -> None:
     """Run a study file: the steps behind an answer, again, with no model in the loop."""
-    from aquascope.study import load, run_study, write_outputs
+    from aquascope.study import load, run_study, tool_names, write_outputs
 
     try:
         study = load(args.study)
@@ -809,12 +809,24 @@ def cmd_run_study(args: argparse.Namespace) -> None:
             print(f"  · {_format_event(event)}", file=sys.stderr)
 
     if args.dry_run:
+        calls = []
         print(f"{len(study.steps)} step(s) in {args.study}:")
         for i, step in enumerate(study.steps, 1):
+            step_id = step.id or f"s{i}"
+            calls.append((step_id, step.tool))
+            fallback = step.fallback
+            if isinstance(fallback, dict) and isinstance(fallback.get("step"), dict):
+                calls.append((f"{step_id}.fallback", str(fallback["step"].get("tool") or "")))
             label = f"{step.id}: " if step.id else ""
             print(f"  {i}. {label}{step.tool}({', '.join(f'{k}={v!r}' for k, v in step.arguments.items())})")
             for g in step.expects:
                 print(f"       gate {g.get('check')} {g.get('path') or g.get('paths') or ''} {g.get('value', '')}")
+        known_tools = set(tool_names())
+        unknown = [(step_id, tool) for step_id, tool in calls if tool not in known_tools]
+        if unknown:
+            for step_id, tool in unknown:
+                logger.error("%s: unknown tool %r", step_id, tool)
+            sys.exit(1)
         return
     run = run_study(study, on_event=on_event)
     if args.out:
@@ -902,7 +914,7 @@ def cmd_ingest(args: argparse.Namespace) -> None:
             from aquascope.ai_engine.llm_transport import make_client
 
             cfg = resolve_llm(args.provider, args.model, args.api_key)
-            client, model = make_client(cfg["api_key"], cfg["base_url"]), cfg["model"]
+            client, model = make_client(cfg["api_key"], cfg["base_url"], provider=cfg["provider"]), cfg["model"]
         except Exception as exc:  # noqa: BLE001
             logger.warning("LLM mapping unavailable (%s); using heuristics", exc)
     try:
@@ -1489,12 +1501,19 @@ def _route_reservoir(args: argparse.Namespace) -> None:
         sys.exit(1)
     r = res["reservoir"]
     print(f"  {res['message']}")
-    print(f"  At the dam: in {r['peak_in_cms']:,.0f} m3/s after {r['peak_in_h']:g} h, out {r['peak_out_cms']:,.0f} m3/s "
-          f"after {r['peak_out_h']:g} h ({r['reduction_pct']:g} % lower); {r['flood_storage_m3']:,.0f} m3 held at most.")
+    if r["reduction_pct"] is None:
+        for name, hour in (("Inflow", r["peak_in_h"]), ("Outflow", r["peak_out_h"])):
+            if hour is not None:
+                print(f"  {name} peaked at the dam after {hour:g} h.")
+        print(f"  Maximum storage above the crest during this run: {r['flood_storage_m3']:,.0f} m3.")
+    else:
+        print(f"  At the dam: in {r['peak_in_cms']:,.0f} m3/s after {r['peak_in_h']:g} h, "
+              f"out {r['peak_out_cms']:,.0f} m3/s after {r['peak_out_h']:g} h ({r['reduction_pct']:g} % lower); "
+              f"{r['flood_storage_m3']:,.0f} m3 held at most.")
     w = r["without"]
-    if w.get("furthest_peak_cms") is not None:
-        print(f"  Furthest down (reach {w['furthest_river_id']}): {w['furthest_peak_with_cms']:,.0f} m3/s with the "
-              f"reservoir, {w['furthest_peak_cms']:,.0f} m3/s without.")
+    if w.get("furthest_peak_cms") is not None and w.get("furthest_peak_with_cms") is not None:
+        print(f"  Furthest down (reach {w['furthest_river_id']}), maxima during this run: "
+              f"{w['furthest_peak_with_cms']:,.0f} m3/s with the reservoir, {w['furthest_peak_cms']:,.0f} m3/s without.")
     for note in res.get("notes") or []:
         print(f"  {note}")
     print(f"  {r['check']}")
@@ -1870,6 +1889,13 @@ def cmd_basins(args: argparse.Namespace) -> None:
             sk = skill.get(name) or {}
             tail = f"  LOO NSE {sk['nse']:.2f}, median error {sk['median_ape'] * 100:.0f} %" if sk else ""
             print(f"  {e['label']:<48} {e['value']:>10.3f} {e['unit']:<7} [{e['low']:.3f}, {e['high']:.3f}]{tail}")
+        if comparison := res.get("donor_count_sensitivity"):
+            print("  Similarity transfer with 5 vs 10 donors (mm/d; change relative to 5):")
+            for row in comparison["estimates"].values():
+                five = row["k5"] if row["k5"] is not None else f"unavailable ({row['n5']}/5)"
+                ten = row["k10"] if row["k10"] is not None else f"unavailable ({row['n10']}/10)"
+                change = f", {row['change_pct']:+.2f}%" if row["change_pct"] is not None else ""
+                print(f"    {row['label']}: {five} -> {ten}{change}")
         return
     if args.basins_cmd == "signatures":
         from aquascope.archive.bundles import read_bundle
@@ -1931,6 +1957,22 @@ def cmd_basins(args: argparse.Namespace) -> None:
     print(f"\n  {res['attribution']}")
 
 
+def _quality_tail(ctx: dict, var: str) -> str:
+    """The quality half of one variable's record (#375) as a suffix for its line, or "" when it was not read."""
+    completeness = (ctx.get("completeness_by_variable") or {}).get(var)
+    if completeness is None:
+        return ""
+    gap = int((ctx.get("longest_gap_days") or {}).get(var, 0))
+    parts = [f"{completeness:.1%} complete", f"longest gap {gap:,} day{'' if gap == 1 else 's'}"]
+    flagged = (ctx.get("flagged_fraction") or {}).get(var)
+    if flagged:
+        parts.append(f"{flagged:.1%} flagged")
+    shifts = (ctx.get("change_points") or {}).get(var) if isinstance(ctx.get("change_points"), dict) else None
+    if shifts:
+        parts.append("change point " + ", ".join(str(y) for y in shifts))
+    return "  ·  " + ", ".join(parts)
+
+
 def _format_assessment(res: dict, *, radius_km: float) -> str:
     """The assess_site result as a short table: defensible first, one line per method with its reason."""
     from aquascope.methods import DEFENSIBLE, MARGINAL, NOT_DEFENSIBLE
@@ -1956,7 +1998,7 @@ def _format_assessment(res: dict, *, radius_km: float) -> str:
         for var, yr in years.items():
             st = next((s for s in stations if var in (s.get("variables") or []) and s.get("years") == yr), None)
             tail = f", {st.get('name') or st['station_id']} ({st['source']}/{st['station_id']})" if st else ""
-            lines.append(f"  {var.replace('_', ' ')}: {yr:g} yr{tail}")
+            lines.append(f"  {var.replace('_', ' ')}: {yr:g} yr{tail}{_quality_tail(ctx, var)}")
     else:
         lines.append("  no gauge record within reach: ungauged")
     width = max((len(r["label"]) for r in rows), default=20)
@@ -1977,8 +2019,10 @@ def cmd_assess(args: argparse.Namespace) -> None:
     """`aquascope assess LAT LON`: what can be answered at a place, from the catalog and BasinATLAS, no agency call."""
     from aquascope.explore import assess_site
 
+    hub = {"archive_hub": True} if args.archive_hub else {}  # unset leaves AQUASCOPE_ARCHIVE_HUB to decide
     res = assess_site(
-        args.lat, args.lon, radius_km=args.radius_km, problem=args.problem, return_period=args.return_period
+        args.lat, args.lon, radius_km=args.radius_km, problem=args.problem, return_period=args.return_period,
+        **hub,
     )
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
@@ -2038,7 +2082,8 @@ def _print_skill(res: dict) -> None:
 
 
 def cmd_evidence(args: argparse.Namespace) -> None:
-    """`aquascope evidence skill|near|build|publish`: every global model scored at a gauge (#518)."""
+    """`aquascope evidence skill|near|build|publish|verify`: every global model scored at a gauge (#518), and the
+    issued forecasts scored against the gauge (#785)."""
     if args.evidence_cmd == "skill":
         from aquascope import evidence
 
@@ -2066,6 +2111,15 @@ def cmd_evidence(args: argparse.Namespace) -> None:
             return
         print(f"  {res['sentence']}")
         return
+    if args.evidence_cmd == "verify":
+        from aquascope.archive import verify
+
+        argv = ["--out", args.out, "--repo", args.repo, "--min-pairs", str(args.min_pairs)]
+        for flag, val in (("--archive", args.archive), ("--since", args.since), ("--until", args.until),
+                          ("--days", args.days)):
+            if val is not None:
+                argv += [flag, str(val)]
+        sys.exit(verify.main(argv))
     from aquascope.archive import skill
 
     if args.evidence_cmd == "build":
@@ -2828,28 +2882,32 @@ def cmd_gym(args: argparse.Namespace) -> None:
             return
         if args.plans_cmd == "validate":
             refs = gp.load_references(args.plans)
-            bad = 0
-            for ref in refs:
-                errors = gp.validate_reference(ref, args.plans)
-                if errors:
-                    bad += 1
-                    print(f"  {ref.id}: " + "; ".join(errors))
+            rows = [{"id": ref.id, "errors": gp.validate_reference(ref, args.plans)} for ref in refs]
+            bad = sum(1 for row in rows if row["errors"])
+            if args.json:
+                print(json.dumps(
+                    {"total": len(rows), "valid": len(rows) - bad, "invalid": bad,
+                     "references": [{"id": row["id"], "valid": not row["errors"], "errors": row["errors"]}
+                                    for row in rows]},
+                    indent=2, default=str))
+                if bad:
+                    sys.exit(1)
+                return
+            for row in rows:
+                if row["errors"]:
+                    print(f"  {row['id']}: " + "; ".join(row["errors"]))
             print(f"  {len(refs)} reference plans, {len(refs) - bad} valid, {bad} with errors")
             if bad:
                 sys.exit(1)
             return
         if args.plans_cmd == "rescore":
             reviews = json.loads(Path(args.reviews).read_text(encoding="utf-8")) if args.reviews else None
-            for path in args.results:
-                rows = gp.load_plan_results([path], latest=False)
-                rows = gp.rescore_plans(rows, plans_dir=args.plans, reviews=reviews)
-                target = Path(args.out) if args.out and len(args.results) == 1 else Path(path)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(
-                    "".join(json.dumps(r.to_dict(), ensure_ascii=False, default=str) + "\n" for r in rows),
-                    encoding="utf-8",
-                )
-                print(f"  {len(rows)} rows re-scored -> {target}")
+            try:
+                rescored_counts = gp.rescore_plan_files(args.results, out=args.out, plans_dir=args.plans, reviews=reviews)
+            except (OSError, ValueError) as exc:
+                sys.exit(f"Cannot rescore plans: {exc}")
+            for target, count in rescored_counts.items():
+                print(f"  {count} rows re-scored -> {target}")
             return
         if args.plans_cmd == "score":
             ref = gp.load_reference(args.id, args.plans)
@@ -3639,6 +3697,18 @@ def cmd_studio(args: argparse.Namespace) -> None:
             sys.exit(1)
     try:
         intake = _parse_intake(args.intake)
+        for key, fields in (("landuse_change", "polygon, use and rain_mm"),
+                            ("reservoir_routing", "polygon, dam dimensions and a flood scenario"),
+                            ("route_flood", "river_id, duration_h and either peak_cms or return_period"),
+                            ("flood_inundation", "a reach or point and a flood magnitude")):
+            if key not in intake:
+                continue
+            try:
+                intake[key] = json.loads(intake[key])
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"--intake {key} is invalid JSON: {exc.msg}") from exc
+            if not isinstance(intake[key], dict):
+                raise ValueError(f"--intake {key} expects a JSON object with {fields}")
     except ValueError as exc:
         logger.error("%s", exc)
         sys.exit(1)
@@ -4759,8 +4829,18 @@ def cmd_agri_plan(args: argparse.Namespace) -> None:
     precip_series = None
 
     if args.eto_file:
+        eto_frame = _load_dataframe(args.eto_file)
+        if {"source", "start_date", "end_date"}.issubset(eto_frame.columns):
+            import pandas as pd
+
+            wapor_rows = eto_frame[eto_frame["source"].astype("string").str.casefold() == "wapor"]
+            start = pd.to_datetime(wapor_rows["start_date"], errors="coerce")
+            end = pd.to_datetime(wapor_rows["end_date"], errors="coerce")
+            if (end > start).any():
+                logger.error("--eto-file requires daily reference ET. WaPOR multi-day records cannot be used directly.")
+                sys.exit(1)
         eto_series = series_from_dataframe(
-            _load_dataframe(args.eto_file),
+            eto_frame,
             value_columns=("eto_mm", "value", "et0_fao_evapotranspiration"),
             parameter=args.eto_parameter,
         )
@@ -5073,7 +5153,7 @@ def main() -> None:
     p_run.add_argument("--config", default=None, help="Pipeline config as JSON string")
     p_run.add_argument("--output", default=None, help="Path to save results JSON")
     p_run.add_argument("--out", "-o", default=None, help="Study: write report.md, manifest.json and results.json here")
-    p_run.add_argument("--dry-run", action="store_true", help="Study: list the steps without running them")
+    p_run.add_argument("--dry-run", action="store_true", help="Study: list steps and check tool names without running them")
     p_run.add_argument("--quiet", "-q", action="store_true", help="Study: do not print steps as they run")
 
     # ── completion  ────────────────────────────────────────────────────
@@ -5580,6 +5660,14 @@ def main() -> None:
     p_evp = ev_sub.add_parser("publish", help="Upload the skill table to the Archive (skill/ only)")
     p_evp.add_argument("--out", required=True)
     p_evp.add_argument("--repo", default="Rekin226/aquascope-gauges")
+    p_evv = ev_sub.add_parser("verify", help="Score the Archive's issued forecasts against the gauge (#785)")
+    p_evv.add_argument("--out", required=True, help="Writes <out>/verify/forecast_skill.parquet and summary.json")
+    p_evv.add_argument("--archive", default=None, help="A local copy of the dataset (default: the Hub)")
+    p_evv.add_argument("--repo", default="Rekin226/aquascope-gauges")
+    p_evv.add_argument("--since", default=None, help="First issue date, YYYY-MM-DD")
+    p_evv.add_argument("--until", default=None, help="Last issue date, YYYY-MM-DD")
+    p_evv.add_argument("--days", type=int, default=None, help="Only the newest N issues")
+    p_evv.add_argument("--min-pairs", type=int, default=30, help="Below this a score is flagged (default 30)")
 
     p_basins = sub.add_parser("basins", help="Catchments from BasinATLAS (HydroATLAS, CC BY 4.0) in the Archive")
     basins_sub = p_basins.add_subparsers(dest="basins_cmd", required=True)
@@ -5650,6 +5738,11 @@ def main() -> None:
     )
     p_assess.add_argument("--radius-km", type=float, default=50.0, help="How far a gauge may be to count (default 50)")
     p_assess.add_argument("--return-period", type=float, default=None, help="The T (years) the question asks for")
+    p_assess.add_argument(
+        "--archive-hub", action="store_true",
+        help="Read each counted record's quality (completeness, gaps, flags, change points) from the Archive on "
+             "Hugging Face; experimental (same as AQUASCOPE_ARCHIVE_HUB=1)",
+    )
     p_assess.add_argument("--json", action="store_true")
 
     p_ctx = sub.add_parser(
@@ -5973,7 +6066,8 @@ def main() -> None:
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="An intake field, e.g. --intake return_period=200 (repeatable)",
+        help="An intake field, e.g. --intake return_period=200 (repeatable). landuse_change, flood_inundation, "
+             "route_flood and reservoir_routing take JSON objects.",
     )
     p_studio.add_argument(
         "--provider",
@@ -6028,7 +6122,7 @@ def main() -> None:
     p_show_rec.add_argument("--only", default=None, help="Comma-separated case ids to (re)record whatever their age")
     p_show_rec.add_argument("--max-usd", type=float, default=15.0, help="Stop the run at this estimated spend")
     p_show_rec.add_argument("--provider", default="anthropic")
-    p_show_rec.add_argument("--model", default="claude-sonnet-5")
+    p_show_rec.add_argument("--model", default="claude-sonnet-5-5")
     p_show_rec.add_argument("--api-key", default=None)
     p_show_rec.add_argument(
         "--refresh-after",
@@ -6101,7 +6195,7 @@ def main() -> None:
     p_agri_plan = agri_sub.add_parser("plan", help="Create an irrigation plan from files or coordinates")
     p_agri_plan.add_argument("--crop", required=True, help="Crop name (e.g. maize, wheat_winter, rice_paddy)")
     p_agri_plan.add_argument("--planting-date", required=True, help="Planting date YYYY-MM-DD")
-    p_agri_plan.add_argument("--eto-file", default=None, help="Path to ET0 data file (WaPOR/Open-Meteo/CSV/JSON)")
+    p_agri_plan.add_argument("--eto-file", default=None, help="Path to a daily reference ET series (CSV or JSON)")
     p_agri_plan.add_argument("--precip-file", default=None, help="Path to precipitation data file (CSV/JSON)")
     p_agri_plan.add_argument(
         "--eto-parameter",

@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from aquascope.analysis.quality import (
     QualityReport,
@@ -90,6 +91,65 @@ class TestQualityAssessment:
         assert "AquaScope" in text
         assert "Total records" in text
 
+    def test_largest_gaps_keep_their_dates_and_include_late_outages(self):
+        dates = pd.date_range("2020-01-01", "2020-02-19")
+        for start, count in [("2020-01-04", 6), ("2020-01-13", 6), ("2020-01-22", 6), ("2020-02-01", 15)]:
+            dates = dates.difference(pd.date_range(start, periods=count))
+        df = pd.DataFrame({"station_id": "S", "reading_datetime": dates[::-1]})
+        report = assess_quality(df)
+        assert report.temporal_gaps == [
+            {"station": "S", "gap_start": "2020-01-31", "gap_days": 16},
+            {"station": "S", "gap_start": "2020-01-03", "gap_days": 7},
+            {"station": "S", "gap_start": "2020-01-12", "gap_days": 7},
+        ]
+        assert "16 days between readings" in print_quality_report(report)
+
+    def test_observation_times_set_the_cadence_for_a_multi_parameter_station(self):
+        dates = pd.to_datetime(["2020-01-01", "2020-01-02", "2020-01-03", "2020-01-10", "2020-01-11"])
+        df = pd.DataFrame({"station_id": "S", "sample_datetime": dates})
+        # Loading multiple parameters often also leaves repeated DataFrame index labels.
+        samples = pd.concat([df.assign(parameter="discharge"), df.assign(parameter="water_level")])
+        assert assess_quality(samples).temporal_gaps == [
+            {"station": "S", "gap_start": "2020-01-03", "gap_days": 7},
+        ]
+
+    @pytest.mark.parametrize("frequency", ["h", "15min"])
+    def test_subdaily_stations_report_multiday_gaps(self, frequency):
+        before = pd.date_range("2020-01-01", periods=24, freq=frequency)
+        after = pd.date_range(before[-1] + pd.Timedelta(days=11), periods=24, freq=frequency)
+        df = pd.DataFrame({"station_id": "S", "reading_datetime": before.append(after)})
+
+        report = assess_quality(df)
+
+        assert report.temporal_gaps == [
+            {"station": "S", "gap_start": "2020-01-01", "gap_days": 11},
+        ]
+        assert "11 days between readings" in print_quality_report(report)
+
+    def test_subdaily_gap_of_one_day_is_reported(self):
+        dates = pd.to_datetime(["2020-01-01 00:00", "2020-01-01 01:00", "2020-01-02 01:00",
+                                "2020-01-02 02:00"])
+        df = pd.DataFrame({"station_id": "S", "sample_datetime": dates})
+
+        assert assess_quality(df).temporal_gaps == [
+            {"station": "S", "gap_start": "2020-01-01", "gap_days": 1},
+        ]
+
+    def test_subdaily_gaps_do_not_produce_zero_day_entries(self):
+        dates = pd.to_datetime(["2020-01-01 00:00", "2020-01-01 01:00", "2020-01-01 12:00",
+                                "2020-01-01 13:00"])
+        df = pd.DataFrame({"station_id": "S", "reading_datetime": dates})
+
+        assert assess_quality(df).temporal_gaps == []
+
+    def test_repeated_observation_time_does_not_create_a_gap(self):
+        df = pd.DataFrame({"station_id": "S", "reading_datetime": ["2020-01-01 00:00"] * 4})
+
+        report = assess_quality(df)
+
+        assert report.n_duplicates == 3
+        assert report.temporal_gaps == []
+
 
 class TestQualityFlagBreakdown:
     def test_counts_and_fractions_when_quality_present(self):
@@ -127,6 +187,65 @@ class TestQualityFlagBreakdown:
 
 
 class TestPreprocessing:
+    @pytest.mark.parametrize("index_kind", ["named", "multi"])
+    def test_fill_missing_preserves_values_without_group_keys(self, index_kind):
+        df = pd.DataFrame({
+            "station_id": ["S", "S", "S", None, "S", None, "S", "EMPTY"],
+            "parameter": ["DO", "DO", "DO", "DO", None, "DO", None, "DO"],
+            "value": ["1", "3", None, "5", "7", None, "invalid", None],
+        }, index=pd.Index(["a", "a", "c", "b", "c", "b", "e", "e"], name="sample"))
+        if index_kind == "multi":
+            df.index = pd.MultiIndex.from_arrays([["batch"] * len(df), df.index], names=["batch", "sample"])
+        original = df.copy()
+        expected = df.assign(value=[1.0, 3.0, 2.0, 5.0, 7.0, np.nan, np.nan, np.nan])
+
+        cleaned = preprocess(df, steps=["fill_missing"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
+    @pytest.mark.parametrize("steps", [None, ["remove_outliers"]], ids=["default", "outliers-only"])
+    @pytest.mark.parametrize("index_kind", ["integer", "named", "multi"])
+    def test_outlier_removal_preserves_other_rows_with_the_same_index(self, steps, index_kind):
+        dates = pd.date_range("2020-01-01", periods=11)
+        df = pd.concat([
+            pd.DataFrame({"station_id": "S", "reading_datetime": dates, "parameter": "DO",
+                          "value": [1.0] * 10 + [100.0]}),
+            pd.DataFrame({"station_id": "S", "reading_datetime": dates, "parameter": "BOD5", "value": 2.0}),
+        ])
+        if index_kind == "named":
+            df.index = pd.Index([f"row-{i}" for i in range(11)] * 2, name="sample")
+        elif index_kind == "multi":
+            df.index = pd.MultiIndex.from_arrays([["batch"] * len(df), df.index], names=["batch", "sample"])
+        original = df.copy()
+        expected = df.iloc[np.arange(len(df)) != 10]
+
+        cleaned = preprocess(df, steps=steps)
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
+    def test_outlier_removal_keeps_missing_values_and_ungrouped_rows(self):
+        df = pd.DataFrame({"parameter": ["DO"] * 13 + [None],
+                           "value": [1.0] * 10 + [100.0, "invalid", None, 999.0]},
+                          index=pd.Index([0] * 14, name="sample"))
+        expected = pd.DataFrame({"parameter": ["DO"] * 12 + [None],
+                                 "value": [1.0] * 10 + [np.nan, np.nan, 999.0]},
+                                index=pd.Index([0] * 13, name="sample"))
+
+        cleaned = preprocess(df, steps=["remove_outliers"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+
+    def test_outlier_removal_keeps_nullable_numeric_missing_values(self):
+        df = pd.DataFrame({"parameter": "DO", "value": pd.array([1.0] * 10 + [100.0, pd.NA], dtype="Float64")},
+                          index=pd.Index([0] * 12, name="sample"))
+        expected = df.iloc[np.arange(len(df)) != 10]
+
+        cleaned = preprocess(df, steps=["remove_outliers"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+
     def test_remove_duplicates(self):
         df = _make_df(add_dupes=True)
         cleaned = preprocess(df, steps=["remove_duplicates"])

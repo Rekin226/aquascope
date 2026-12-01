@@ -25,6 +25,10 @@ import { takeOfferedReach, traceRiver } from "./river.js?v=__BUILD__";
 import { shapeSvg } from "./shapes.js?v=__BUILD__";
 import { forecastPoints, gaugePlume } from "./fews.js?v=__BUILD__";
 import { plumeAlt, plumeKey, plumeSvg } from "./fews-core.js?v=__BUILD__";
+import { riverName } from "./place-search-core.js?v=__BUILD__";
+import { createWaterwayLookup } from "./waterway-name.js?v=__BUILD__";
+import { CONFIG } from "../config.js?v=__BUILD__";
+import { trackForGauge, trackForReach, trustChip } from "./track-record.js?v=__BUILD__";
 import {
   cardNumber, dayMonth, forecastPeak, lastDays, latestValue, placeCard, prettyUnit, snapshotSentence, sparkPaths,
 } from "./map-card-core.js?v=__BUILD__";
@@ -32,6 +36,7 @@ import {
 const STATUS_VARIABLES = new Set(["discharge", "water_level", "groundwater_level"]);
 const SNAPSHOT_CREDIT = "AquaScope daily status snapshot";
 const GEOGLOWS_SHORT = "GEOGLOWS v2 forecast, CC BY 4.0, modelled";
+const WATERWAY_CREDIT = '© <a data-act="waterway-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>';
 const SHEET_QUERY = "(max-width: 640px)";
 const NEAR_GAUGE_KM = 50;   // past this the nearest gauge says nothing about the place, so the card leaves it out
 const reducedMotion = () => Boolean(globalThis.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -68,6 +73,8 @@ const el = () => $("map-card");
  *                             fews.js); it takes the place of the sparkline and the number
  *   chart: { svg, alt, key, label }   a small chart made by a layer's core module from published numbers
  *                             (the water balance's monthly bars, #557); also in place of the sparkline
+ *   trust: { head, lines: [{ text, trust }] }   the forecast track record here (#785, track-record.js): one
+ *                             line per model, each with its trust badge (good, fair, poor, unknown)
  *   note,                     an extra line (for example what a trace found)
  *   credit,                   where the numbers come from, with the licence
  *   details: () => void,      the Details button (omitted: no button)
@@ -188,6 +195,14 @@ function chartHtml(c) {
     (c.key ? `<p class="mc-chart-key">${c.key}</p>` : "");
 }
 
+// The forecast track record (#785): the words and the badges come from track-record-core.js, the numbers from the
+// Archive's verification.
+function trustHtml(t) {
+  if (!t || !t.lines || !t.lines.length) return "";
+  return `<div class="mc-trust"><p class="mc-trust-head">${escapeHtml(t.head || "")}</p><ul>` +
+    t.lines.map((l) => `<li>${trustChip(l.trust)}<span>${escapeHtml(l.text)}</span></li>`).join("") + "</ul></div>";
+}
+
 function render() {
   const card = el();
   if (!card || !spec) return;
@@ -202,9 +217,10 @@ function render() {
       <button type="button" class="mc-close" data-act="close" aria-label="Close the card" title="Close (Esc)">×</button>
     </div>
     <h2 class="mc-title" id="mc-title">${escapeHtml(s.title || "")}</h2>
-    ${s.sub ? `<p class="mc-sub">${escapeHtml(s.sub)}</p>` : ""}
+    ${s.sub ? `<p class="mc-sub">${escapeHtml(s.sub)}${s.waterwayCredit ? ` · ${WATERWAY_CREDIT}` : ""}</p>` : ""}
     ${statusHtml(s.status)}
     ${middle}
+    ${trustHtml(s.trust)}
     ${s.note ? `<p class="mc-note" role="status">${escapeHtml(s.note)}</p>` : ""}
     <div class="mc-actions">
       ${s.details ? `<button type="button" class="btn small primary" data-act="details" title="The full panel: the record, floods, flows, the model and more">Details</button>` : ""}
@@ -490,6 +506,8 @@ function fillGauge(m) {
       updateCard(m.id, patch);
     });
   }
+  // The forecast track record here (#785), when the Archive's verification has this gauge.
+  void trackForGauge(m.key).then((t) => { if (t && live()) updateCard(m.id, { trust: t }); });
   // A forecast gauge (#556): the plume corrected to it takes the sparkline's place.
   void forecastPoints().then(() => {
     const fp = live() ? gaugePlume(m.key, m.series || null) : null;
@@ -555,6 +573,24 @@ function pointName(m) {
   return l && l.lat === m.lat && l.lon === m.lon ? l : null;
 }
 
+// The river at the point, for a reach's card and Route it's title (#637): a lake, a fountain or a town near it
+// is not the river, so the reach's own "River reach N" is said instead.
+function pointRiver(m) {
+  return m.waterwayName || riverName(pointName(m));
+}
+const lookupWaterway = createWaterwayLookup({ endpoint: CONFIG.waterwayOverpassURL });
+
+function reachSubtitle(m) {
+  return `River reach ${m.reachId} · ${coords(m.lat, m.lon)}${m.order}`;
+}
+
+function updateReachName(m, name) {
+  const target = { ...m.routeTarget, name };
+  const buttons = m.spec.buttons.map((b) => b.id === "route" ? routeButton(target)
+    : b.id === "replay" ? replayButton(target) : b);
+  updateCard(m.id, { title: name, sub: reachSubtitle(m), waterwayCredit: Boolean(m.waterwayName), buttons });
+}
+
 function pointModel(p) {
   const id = `point:${p.lat},${p.lon}`;
   const named = pointName(p);
@@ -591,6 +627,8 @@ function nearestGauge(lat, lon) {
 
 function onSnap(m, snap) {
   if (model !== m) return;
+  const waterwayRun = (m.waterwayRun || 0) + 1;
+  m.waterwayRun = waterwayRun;
   if (!snap || snap.error) {
     updateCard(m.id, { status: { text: "The river network did not answer; Details has the climate and the catchment.", muted: true },
       spark: null, figure: null });
@@ -614,6 +652,7 @@ function onSnap(m, snap) {
     updateCard(m.id, {
       status: { text: snapLine(snap), muted: true },
       spark: null,
+      trust: null,
       // The nearest gauge, when it is near enough to matter.
       figure: near && near.d <= NEAR_GAUGE_KM ? { value: near.d < 10 ? near.d.toFixed(1) : String(Math.round(near.d)), unit: " km",
         label: `to the nearest gauge, ${near.r.name || near.r.station_id}` } : null,
@@ -625,25 +664,43 @@ function onSnap(m, snap) {
     return;
   }
   const order = snap.strahler_order ? `, stream order ${snap.strahler_order}` : "";
-  const named = pointName(m);
+  const previous = m.routeTarget;
+  if (!previous || previous.river_id !== snap.river_id || previous.lat !== snap.snap_lat || previous.lon !== snap.snap_lon) {
+    m.waterwayName = null;
+  }
+  const named = pointRiver(m);
   m.reachId = snap.river_id;
   m.order = order;
+  m.routeTarget = { river_id: snap.river_id, lat: snap.snap_lat, lon: snap.snap_lon };
+  // A slow lookup never holds up the card. Ignore replies for an older selection or reach.
+  if (CONFIG.waterwayOverpassURL && !m.waterwayName && Number.isFinite(snap.snap_lat) && Number.isFinite(snap.snap_lon)) {
+    void lookupWaterway(snap.snap_lat, snap.snap_lon).then((name) => {
+      if (!name || model !== m || m.waterwayRun !== waterwayRun) return;
+      m.waterwayName = name;
+      updateReachName(m, name);
+    });
+  }
   updateCard(m.id, {
-    what: "River", title: named ? named.name : `River reach ${snap.river_id}`,
-    sub: named ? `River reach ${snap.river_id} · ${coords(m.lat, m.lon)}${order}` : `${coords(m.lat, m.lon)}${order}`,
+    what: "River", title: named || `River reach ${snap.river_id}`,
+    sub: named ? reachSubtitle(m) : `${coords(m.lat, m.lon)}${order}`,
+    waterwayCredit: Boolean(m.waterwayName),
     lngLat: Number.isFinite(snap.snap_lat) ? [snap.snap_lon, snap.snap_lat] : m.spec.lngLat,
     status: { pending: "Reading the 15-day forecast…" },
+    trust: null,
     credit: GEOGLOWS_SHORT,
     details: () => openDetails("panel-point", "now"),
     // A reach taken from the offer above gets its Trace button back.
     buttons: [traceButton("pt", { ready: Boolean(m.reach) }),
       ...(m.spec.buttons || []).filter((b) => !["trace", "reach", "whatif", "route", "floodit", "replay"].includes(b.id)),
-      routeButton({ river_id: snap.river_id, lat: snap.snap_lat, lon: snap.snap_lon, name: named ? named.name : "" }),
+      routeButton({ river_id: snap.river_id, lat: snap.snap_lat, lon: snap.snap_lon, name: named }),
       whatIfButton({ kind: "reach", river_id: snap.river_id, lat: snap.snap_lat, lon: snap.snap_lon }),
       floodItButton({ river_id: snap.river_id, lat: snap.snap_lat, lon: snap.snap_lon, order: snap.strahler_order }),
-      replayButton({ river_id: snap.river_id, lat: snap.snap_lat, lon: snap.snap_lon, name: named ? named.name : "" })],
+      replayButton({ river_id: snap.river_id, lat: snap.snap_lat, lon: snap.snap_lon, name: named })],
   });
   void loadForecast(m, snap);
+  // The forecast track record on this reach (#785): the gauges on it, raw as the card's forecast is.
+  const reachId = snap.river_id;
+  void trackForReach(reachId).then((t) => { if (t && model === m && m.reachId === reachId) updateCard(m.id, { trust: t }); });
 }
 
 // The quick forecast from a light worker (the next 15 days only), then the simulated record's status from
@@ -747,9 +804,14 @@ export function initMapCard() {
     root.addEventListener("pointname", (e) => {
       const d = e.detail || {};
       if (t !== "pt" || !model || model.kind !== "point" || d.lat !== model.lat || d.lon !== model.lon || !d.label) return;
-      const sub = model.reachId ? `River reach ${model.reachId} · ${coords(model.lat, model.lon)}${model.order || ""}`
-        : coords(model.lat, model.lon);
-      updateCard(model.id, { title: d.label.name, sub });
+      // A card that has snapped to a river takes the river's name only (#637): a lake, a fountain or a town near
+      // the point does not rename the reach, which goes on saying "River reach N" when no river is in reach.
+      if (model.reachId) {
+        const river = model.waterwayName || riverName(d.label);
+        if (river) updateReachName(model, river);
+        return;
+      }
+      updateCard(model.id, { title: d.label.name, sub: coords(model.lat, model.lon) });
     });
     root.addEventListener("reachchange", (e) => {
       if (!model || (t === "st") !== (model.kind === "gauge")) return;

@@ -59,6 +59,15 @@ def test_the_reference_plans_load_and_validate():
     assert [r["id"] for r in rows] == [r.id for r in REFS] and rows[0]["site"]
 
 
+def test_inundation_reference_is_a_screening_plan():
+    ref = BY_ID["flood_inundation_potomac"]
+    assert not ref.decline and ref.expected_branch == "inundation"
+    step, = ref.required_steps
+    assert step.tool == step.method == "flood_inundation"
+    assert step.gates == [{"check": "not_empty", "path": "depth"},
+                          {"check": "status_is", "path": "check.ok"}]
+
+
 def test_the_recon_is_narrowed_to_the_playbooks_problem_like_the_scout_does():
     from aquascope.methods import METHODS
 
@@ -69,6 +78,22 @@ def test_the_recon_is_narrowed_to_the_playbooks_problem_like_the_scout_does():
     assert len(raw["sufficiency"]) > len(recon["sufficiency"]), "the file keeps the full table"
     recon["stations"] = []
     assert gp.recon_for(ref)["stations"], "a deep copy: the cache is not edited"
+
+
+def test_validation_checks_a_required_method_outside_the_playbooks_problem_against_the_full_recon():
+    """A method that serves another problem is not exempt: the site still calls it not defensible (#700)."""
+    from aquascope.methods import METHODS
+
+    ref = BY_ID["flood_short_record_fish_creek"]
+    raw = gp._load_recon_file(ref.recon_name)["recon"]
+    status = {r["method"]: r["status"] for r in raw["sufficiency"]}
+    assert status["sgi"] == "not_defensible" and "flood_risk" not in METHODS["sgi"].problems
+    narrowed = {r["method"] for r in gp.recon_for(ref)["sufficiency"]}
+    assert "sgi" not in narrowed, "the scorer's table is narrowed to the playbook's problem, so it cannot see sgi"
+    assert gp.validate_reference(ref) == []
+    with_sgi = {**ref.to_dict(), "steps": [*ref.to_dict()["steps"], {"tool": "sgi_drought", "method": "sgi"}]}
+    errors = gp.validate_reference(gp.Reference.from_dict(with_sgi))
+    assert any("sgi" in e and "not defensible" in e for e in errors), errors
 
 
 def test_validation_catches_an_unknown_tool_a_forbidden_required_step_and_a_missing_recon():
@@ -83,7 +108,7 @@ def test_validation_catches_an_unknown_tool_a_forbidden_required_step_and_a_miss
     lost = gp.Reference.from_dict({**BY_ID["flood_at_site_potomac"].to_dict(), "site": {"lat": 1, "lon": 2,
                                                                                          "recon": "missing"}})
     assert any("recon 'missing'" in e for e in gp.validate_reference(lost))
-    declined = gp.Reference.from_dict({**BY_ID["flood_inundation_declined_potomac"].to_dict(),
+    declined = gp.Reference.from_dict({**BY_ID["wq_health_verdict_declined_potomac"].to_dict(),
                                        "decline_kind": "whatever"})
     assert any("decline_kind" in e for e in gp.validate_reference(declined))
 
@@ -360,6 +385,24 @@ def test_repeats_and_the_spread_with_a_scripted_model(tmp_path):
 # ── the CLI ──
 
 
+def test_the_validate_verb_prints_json_and_exits_nonzero_on_an_error(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["aquascope", "gym", "plans", "validate", "--json"])
+    cli.main()
+    text = capsys.readouterr().out
+    data = json.loads(text)
+    assert data["total"] == data["valid"] == len(REFS) and data["invalid"] == 0
+    assert [r["id"] for r in data["references"]] == [r.id for r in REFS]
+    assert all(r["valid"] and r["errors"] == [] for r in data["references"])
+    assert "with errors" not in text, "no human-readable lines on --json"
+    broken = BY_ID["flood_short_record_fish_creek"].to_dict()
+    bad = gp.Reference.from_dict({**broken, "steps": [*broken["steps"], {"tool": "sgi_drought", "method": "sgi"}]})
+    monkeypatch.setattr(gp, "load_references", lambda *_a, **_k: [bad])
+    with pytest.raises(SystemExit):
+        cli.main()
+    data = json.loads(capsys.readouterr().out)
+    assert data["invalid"] == 1 and "not defensible" in data["references"][0]["errors"][0]
+
+
 def test_the_cli_plans_verbs_and_the_bench(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(sys, "argv", ["aquascope", "gym", "plans", "list"])
     cli.main()
@@ -431,15 +474,15 @@ def test_an_alternative_step_covers_the_tool_the_method_and_the_check():
 def test_rescore_reads_the_stored_plans_again_without_running_the_agent(tmp_path, monkeypatch):
     out = tmp_path / "tree.jsonl"
     rows = gp.run_plan_bench(None, "tree", out=out, case_ids=["offtree_atsite_vs_regional_potomac",
-                                                              "flood_inundation_declined_potomac"])
+                                                              "wq_health_verdict_declined_potomac"])
     assert sorted(r.score for r in rows if r.score is not None) == [1.0]
     easier = gp.Reference.from_dict({**BY_ID["offtree_atsite_vs_regional_potomac"].to_dict(), "steps": [
         {"tool": "analyze_station", "method": "trend_mann_kendall"},
         {"tool": "flood_frequency", "method": "at_site_flood_frequency"}]})
     stored = gp.load_plan_results([out], latest=False)
-    again = gp.rescore_plans(stored, [easier, BY_ID["flood_inundation_declined_potomac"]])
+    again = gp.rescore_plans(stored, [easier, BY_ID["wq_health_verdict_declined_potomac"]])
     by_case = {r.case_id: r.score for r in again}
-    assert by_case["flood_inundation_declined_potomac"] is None
+    assert by_case["wq_health_verdict_declined_potomac"] is None
     # the composed plan carries the two regional steps, which the easier reference counts as extraneous
     assert by_case["offtree_atsite_vs_regional_potomac"] == pytest.approx(0.94, abs=0.01)
     assert again[0].explain and any(r.decline_correct is None for r in again)

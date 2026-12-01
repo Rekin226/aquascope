@@ -1527,6 +1527,7 @@ def _station_entry(row: dict[str, Any], lat: float, lon: float, today: date) -> 
         "source": row.get("source"),
         "station_id": row.get("station_id"),
         "name": row.get("name"),
+        "river": row.get("river"),
         "distance_km": round(_haversine_km(lat, lon, float(row["latitude"]), float(row["longitude"])), 1),
         "latitude": round(float(row["latitude"]), 5),
         "longitude": round(float(row["longitude"]), 5),
@@ -1599,11 +1600,42 @@ def _catchment_subset(desc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-#: Where a local copy of the Archive dataset is mounted (#375). When it is set, :func:`assess_site` reads
-#: each chosen station's daily values from ``<dir>/obs/<variable>/<source>/<station_id>.csv.gz`` and fills
-#: the quality half of its :class:`~aquascope.methods.SiteContext`. Unset (the default) keeps the fast
-#: metadata-only path: no observation is read, from an agency or from Hugging Face.
+#: A local copy of the Archive dataset, if you have one (#375). Point this at it and :func:`assess_site` reads
+#: each chosen station's daily values from ``<dir>/obs/<variable>/<source>/<station_id>.csv.gz`` to fill the
+#: quality half of its :class:`~aquascope.methods.SiteContext`. Left unset, nothing is read from disk; the
+#: record is judged on its catalog span unless the Hugging Face read below is turned on.
 ARCHIVE_MIRROR_ENV = "AQUASCOPE_ARCHIVE_DIR"
+
+#: Opt-in read of the same files from the Archive dataset on Hugging Face (#375 follow-up). ``1`` (or
+#: ``true``/``yes``/``on``) lets :func:`assess_site` fetch each chosen station's file from the Hub when no local
+#: mirror holds it; ``assess_site(archive_hub=True)`` and ``aquascope assess --archive-hub`` do the same for one
+#: call. Off by default, so the default reconnaissance stays offline and as fast as the catalog.
+ARCHIVE_HUB_ENV = "AQUASCOPE_ARCHIVE_HUB"
+
+#: Seconds one Hub read may take before the record is judged on its catalog span instead.
+_HUB_TIMEOUT_S = 30.0
+
+
+def _archive_hub_on(archive_hub: bool | None = None) -> bool:
+    """Whether the Hub read is on: the caller's choice when given, else :data:`ARCHIVE_HUB_ENV`."""
+    if archive_hub is not None:
+        return bool(archive_hub)
+    return os.environ.get(ARCHIVE_HUB_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _parse_archived(data: bytes, where: str) -> tuple[pd.Series, pd.Series] | None:
+    """An Archive ``.csv.gz`` as (daily values, quality per day), or None when it does not parse.
+
+    Shared by the local mirror and the Hub read so both give the same record for the same file.
+    """
+    from aquascope.archive.observations import read_csv_gz
+
+    try:
+        value, quality = read_csv_gz(data, include_quality=True)  # type: ignore[misc]
+    except Exception:  # noqa: BLE001 - a corrupt file is the same as a missing one here
+        logger.info("archive file unreadable: %s", where, exc_info=True)
+        return None
+    return value, quality
 
 
 def _mirror_series(
@@ -1621,19 +1653,47 @@ def _mirror_series(
     directory = root if root is not None else os.environ.get(ARCHIVE_MIRROR_ENV)
     if not directory:
         return None
-    from aquascope.archive.observations import obs_path, read_csv_gz
+    from aquascope.archive.observations import obs_path
 
     path = obs_path(Path(directory), variable, source, station_id)
     try:
         data = path.read_bytes()
     except OSError:
         return None
+    return _parse_archived(data, str(path))
+
+
+def _hub_url(source: str, station_id: str, variable: str) -> str:
+    """The station's file in the Archive dataset on Hugging Face, in the same layout as a local mirror."""
+    from aquascope.archive.catalog import catalog_url
+    from aquascope.archive.observations import obs_path
+
+    return catalog_url(filename=obs_path(Path(), variable, source, station_id).as_posix())
+
+
+def _hub_series(source: str, station_id: str, variable: str) -> tuple[pd.Series, pd.Series] | None:
+    """One station's archived daily values read from the Archive on Hugging Face, or None when it has none.
+
+    Only mirrored stations have a file, a small share of the catalogue, so a 404 is the common answer and means
+    "not mirrored"; any other failure is treated the same way: the reconnaissance never fails on the Hub. Uses
+    ``urllib`` like :func:`aquascope.archive.observations.fetch_archived_series`, so it also runs in the
+    Explorer's browser worker.
+    """
+    import urllib.error
+    import urllib.request
+
+    url = _hub_url(source, station_id, variable)
     try:
-        value, quality = read_csv_gz(data, include_quality=True)  # type: ignore[misc]
-    except Exception:  # noqa: BLE001 - a corrupt mirror file is the same as a missing one here
-        logger.info("archive mirror file unreadable: %s", path, exc_info=True)
+        with urllib.request.urlopen(url, timeout=_HUB_TIMEOUT_S) as resp:  # noqa: S310 - fixed https host
+            data = resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            logger.info("archive hub read failed for %s: HTTP %s", url, exc.code)
         return None
-    return value, quality
+    except Exception as exc:  # noqa: BLE001 - the Hub is an opt-in extra, never a hard dependency
+        logger.info("archive hub read failed for %s: %s", url, exc)
+        return None
+    return _parse_archived(data, url)
 
 
 def record_quality_half(
@@ -1648,14 +1708,13 @@ def record_quality_half(
     Reuses :func:`aquascope.analysis.quality.assess_quality` for the three quality measures and
     :func:`aquascope.analysis.changepoint.pettitt_test` on annual means for the change point:
 
-    - ``completeness``: share of the daily calendar between the first and last observation that carries a
-      value. The calendar is daily because the catalog and the Archive both report daily values; an
+    - ``completeness``: share of the daily calendar between the first and last finite observation that carries a
+      finite value. The calendar is daily because the catalog and the Archive both report daily values; an
       observation-only series has no holes by construction, so the calendar is what makes a gap visible.
     - ``longest_gap_days``: the number of days the longest outage is missing, taken straight from the record's
       own index: the largest step between consecutive observations minus one, so a daily record with no
-      missing day is 0 and a six-day outage is 6. ``assess_quality`` reports the first three gaps it finds in
-      date order, so it cannot be asked for the longest one: three short outages before a long hole would
-      hide the hole.
+      missing day is 0 and a six-day outage is 6. ``assess_quality`` only reports intervals exceeding
+      three times the station's normal sampling interval.
     - ``flagged_fraction``: share of observations whose ``quality`` flag is provisional or suspect; 0.0
       when ``quality`` is not given.
     - ``change_points``: the year of a Pettitt shift in the calendar years' means, when there is one. A
@@ -1671,6 +1730,8 @@ def record_quality_half(
     if series is None or len(series) == 0:
         return empty
 
+    import numpy as np
+
     from aquascope.analysis.quality import assess_quality
 
     raw = pd.Series(series)
@@ -1685,42 +1746,28 @@ def record_quality_half(
     if index.tz is not None:
         index = index.tz_localize(None)
 
-    values = pd.to_numeric(pd.Series(raw.to_numpy()), errors="coerce")
-    s = pd.Series(values.to_numpy(dtype=float), index=index).dropna()
-    s = s[~s.index.duplicated(keep="first")].sort_index()
-    if s.empty:
+    values = pd.to_numeric(raw, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+    observed = pd.DataFrame({
+        "station_id": station_id or variable, "reading_datetime": index, "parameter": variable, "value": values,
+    })
+    if quality is not None and len(quality) == len(index):
+        observed["quality"] = pd.Series(quality).to_numpy(dtype=object)
+    # Keep the flag from the same row as the first usable reading at each timestamp.
+    observed = observed.loc[np.isfinite(values)].drop_duplicates("reading_datetime").sort_values("reading_datetime")
+    if observed.empty:
         return empty
-
-    flags: pd.Series | None = None
-    if quality is not None:
-        flags = pd.Series(quality)
-        if len(flags) == len(index):
-            flags.index = index
-            flags = flags[~flags.index.duplicated(keep="first")].reindex(s.index)
-        else:
-            flags = None
 
     # Daily coverage counts calendar days, while quality flags below describe
     # the original observations (including multiple readings on one day).
+    s = observed.set_index("reading_datetime")["value"]
     day_values = s.groupby(s.index.normalize()).last()
     start, end = day_values.index.min(), day_values.index.max()
     daily = day_values.reindex(pd.date_range(start, end, freq="D"))
     calendar_report = assess_quality(pd.DataFrame({"value": daily.to_numpy(dtype=float)}))
     completeness = round(float(calendar_report.completeness_pct) / 100.0, 4)
 
-    observed = pd.DataFrame({
-        "station_id": station_id or variable,
-        "reading_datetime": s.index,
-        "parameter": variable,
-        "value": s.to_numpy(dtype=float),
-    })
-    if flags is not None:
-        observed["quality"] = flags.to_numpy(dtype=object)
     report = assess_quality(observed)
-    # The longest gap comes from the index itself, not from ``report.temporal_gaps``: that keeps only the
-    # first three gaps per station in date order, so a record with three short outages before a long hole
-    # used to report the short one (#375). The count is the days the gap is missing, not the step it spans:
-    # a daily record has no missing day, and a 14-year hole reads as the 5,114 days nobody observed.
+    # Count missing calendar days even when the interval is below the quality report's gap threshold.
     steps = day_values.index.to_series().diff().dropna()
     longest_gap = int(steps.max().days) - 1 if len(steps) else 0
     flagged_count = report.quality_counts.get("provisional", 0) + report.quality_counts.get("suspect", 0)
@@ -1759,6 +1806,7 @@ def assess_site(
     donors: int | None = None,
     change_points: list[int] | None = None,
     probe_km: float = 0.0,
+    archive_hub: bool | None = None,
 ) -> dict[str, Any]:
     """What can be answered at a place: the gauges in reach, the catchment, and what the record supports.
 
@@ -1784,6 +1832,11 @@ def assess_site(
     values and reports completeness, longest gap, flagged fraction and Pettitt change points per variable.
     Without a mirror those fields stay empty and the judgement uses the catalog span alone; no observation is
     fetched, so the default path never calls an agency and stays as fast as the catalog.
+
+    ``archive_hub=True`` (or ``AQUASCOPE_ARCHIVE_HUB=1``; ``None``, the default, reads that variable) opts in to
+    reading the same per-station files from the Archive dataset on Hugging Face for the stations no local mirror
+    holds: no download of the whole dataset, never an agency call. A station the Archive does not mirror (a 404),
+    a failed read or an unreadable file keeps the metadata-only note.
 
     Returns ``{"point", "stations", "catchment", "context", "sufficiency", "notes"}``.
     """
@@ -1892,16 +1945,23 @@ def assess_site(
         if end is not None and (today - end).days > _STALE_AFTER_YEARS * 365:
             notes.append(f"The {what} record at {_label(st)} ends in {end.year}.")
 
-    # ── the quality half (#375): a local Archive mirror is read; without one the record is metadata-only
+    # ── the quality half (#375): a local Archive mirror is read, then (opt-in) the Archive on Hugging Face;
+    #    without either the record is metadata-only
     completeness_by: dict[str, float] = {}
     longest_gap_by: dict[str, int] = {}
     flagged_by: dict[str, float] = {}
     record_change_points: dict[str, list[int]] = {}
     mirrored: list[str] = []
+    read_from: dict[str, str] = {}
     metadata_only: list[str] = []
     mirror_root = os.environ.get(ARCHIVE_MIRROR_ENV)
+    hub = _archive_hub_on(archive_hub)
     for var, st in station_by.items():
         got = _mirror_series(str(st["source"]), str(st["station_id"]), var)
+        read_from[var] = "local Archive mirror"
+        if got is None and hub:
+            got = _hub_series(str(st["source"]), str(st["station_id"]), var)
+            read_from[var] = "Archive on Hugging Face"
         if got is None:
             metadata_only.append(var)
             continue
@@ -1919,7 +1979,7 @@ def assess_site(
         record_change_points[var] = list(half["change_points"])
     for var in mirrored:
         day_word = "day" if longest_gap_by[var] == 1 else "days"
-        line = (f"{var.replace('_', ' ').capitalize()} record (local Archive mirror): "
+        line = (f"{var.replace('_', ' ').capitalize()} record ({read_from[var]}): "
                 f"{completeness_by[var]:.1%} of the days between its first and last observation carry a value, "
                 f"at most {longest_gap_by[var]:,} {day_word} missing in one gap, "
                 f"{flagged_by[var]:.1%} flagged provisional or suspect")
@@ -1932,6 +1992,10 @@ def assess_site(
             why = f"the local Archive mirror at {mirror_root} holds no usable file for it"
         else:
             why = f"no local Archive mirror is configured (set {ARCHIVE_MIRROR_ENV})"
+        if hub:
+            why += ", and the Archive on Hugging Face has no usable file for it"
+        else:
+            why += f" and the Hugging Face read is off (set {ARCHIVE_HUB_ENV}=1 to turn it on)"
         notes.append(f"Record quality was not assessed for {names}: {why}; "
                      "the judgement uses the catalog span only.")
 

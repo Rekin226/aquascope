@@ -15,6 +15,8 @@ All notable changes to AquaScope are documented here.
 - Outlier removal selects observations by row position, preserving normal readings that share an index label
   with an outlier after combining parameter tables.
 
+- Filling missing values preserves existing numeric observations in rows without a station or parameter key.
+
 ## [1.4.0] - 2026-11-29
 
 The Study maps the flood. Flood it now runs as a screening inundation study from the Explorer, CLI or MCP,

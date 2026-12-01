@@ -62,6 +62,11 @@ their hashes pass. The original `python -m benchmarks.swot_crosswalk` command
 continues to work and uses the same matching implementation. The CI workflow
 pins the geographic build dependencies used for the reference run.
 
+Transient HTTP 429/502/503/504, connection and timeout failures reopen the
+Range ZIP at most twice, waiting 2 then 4 seconds (or a longer numeric `Retry-After`
+up to 60 seconds). Verified files are kept, including the GEOGLOWS download.
+Permanent HTTP errors, unsupported ranges and checksum mismatches fail immediately.
+
 Once published, the public reader needs no geographic libraries:
 
 ```python

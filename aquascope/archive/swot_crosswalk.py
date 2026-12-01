@@ -13,18 +13,22 @@ import gzip
 import hashlib
 import io
 import json
+import logging
 import math
 import re
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from aquascope.archive.publish import DEFAULT_REPO_ID
-from aquascope.utils.http_client import CachedHTTPClient
+from aquascope.utils.http_client import MAX_RETRY_AFTER_SECONDS, CachedHTTPClient
 
 if TYPE_CHECKING:
     import geopandas as gpd
     import numpy as np
     import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 NZTM = "EPSG:2193"
 RADIUS_M = 500
@@ -180,11 +184,43 @@ def _check_hash(data: bytes, expected: str, name: str) -> None:
         raise ValueError(f"{name}: checksum mismatch; do not mix input or archive versions")
 
 
+def _sword_retry_delay(exc: Exception, attempt: int) -> float | None:
+    """Retry only transient range-HTTP failures, with the shared Retry-After cap."""
+    import asyncio
+
+    import aiohttp
+
+    # fsspec's metadata probe wraps its failed GET, including a transient 504.
+    if isinstance(exc, FileNotFoundError) and isinstance(exc.__cause__, Exception):
+        exc = exc.__cause__
+    wait = float(2**attempt)
+    if isinstance(exc, aiohttp.ClientResponseError):
+        if exc.status not in {429, 502, 503, 504}:
+            return None
+        value = exc.headers.get("Retry-After") if exc.headers is not None else None
+        try:
+            after = float(value) if value is not None else None
+        except ValueError:
+            after = None
+        if after is not None and math.isfinite(after) and after >= 0:
+            if after > MAX_RETRY_AFTER_SECONDS:
+                return None
+            wait = max(wait, after)
+        return wait
+    if isinstance(exc, aiohttp.ClientSSLError):
+        return None
+    if isinstance(exc, (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError,
+                        asyncio.TimeoutError, TimeoutError, ConnectionError)):
+        return wait
+    return None
+
+
 def download_inputs(folder: str | Path) -> None:
     """Read the 116 MB VPU file and only the ~3 MB SWORD region from its ZIP.
 
     Existing inputs must match the pinned hashes. The ZIP reader requires byte
     ranges; it does not fall back to downloading the 2.1 GB global archive.
+    Transient failures reopen it at most twice, retaining verified members.
     """
     import zipfile
 
@@ -208,12 +244,22 @@ def download_inputs(folder: str | Path) -> None:
         _check_hash(data, INPUT_SHA256["streams_514.gpkg"], "streams_514.gpkg")
         (folder / "streams_514.gpkg").write_bytes(data)
     sword_files = [name for name in missing if name.startswith(SWORD_LAYER)]
-    if sword_files:
-        with fsspec.open(SWORD_URL, "rb", block_size=131072) as remote, zipfile.ZipFile(remote) as archive:
-            for name in sword_files:
-                data = archive.read(f"shp/OC/{name}")
-                _check_hash(data, INPUT_SHA256[name], name)
-                (folder / name).write_bytes(data)
+    for attempt in range(1, 4):
+        if not sword_files:
+            return
+        try:
+            with fsspec.open(SWORD_URL, "rb", block_size=131072) as remote, zipfile.ZipFile(remote) as archive:
+                for name in list(sword_files):
+                    data = archive.read(f"shp/OC/{name}")
+                    _check_hash(data, INPUT_SHA256[name], name)
+                    (folder / name).write_bytes(data)
+                    sword_files.remove(name)
+        except Exception as exc:  # noqa: BLE001 - fsspec wraps some aiohttp failures; classify before retrying.
+            wait = _sword_retry_delay(exc, attempt) if attempt < 3 else None
+            if wait is None:
+                raise
+            logger.warning("SWORD range read attempt %d/3 failed; reopening in %ss: %s", attempt, wait, exc)
+            time.sleep(wait)
 
 
 def _write_archive(out: str | Path, links: pd.DataFrame, candidates: pd.DataFrame, summary: dict) -> dict:

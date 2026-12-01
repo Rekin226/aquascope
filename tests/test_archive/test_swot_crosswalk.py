@@ -1,7 +1,10 @@
 """The published one-VPU crosswalk is bounded, reproducible and safe to consume."""
 
 import hashlib
+import io
 import json
+import zipfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -112,6 +115,128 @@ def test_download_reuses_only_hash_checked_inputs(tmp_path, monkeypatch):
     (tmp_path / "streams_514.gpkg").write_bytes(b"wrong version")
     with pytest.raises(ValueError, match="checksum"):
         sw.download_inputs(tmp_path)
+
+
+def _http_error(status, headers=None):
+    aiohttp = pytest.importorskip("aiohttp")
+    return aiohttp.ClientResponseError(
+        SimpleNamespace(real_url=sw.SWORD_URL), (), status=status, headers=headers,
+    )
+
+
+@pytest.fixture
+def sword_download(tmp_path, monkeypatch):
+    fsspec = pytest.importorskip("fsspec")
+    pytest.importorskip("aiohttp")
+    contents = {name: name.encode() for name in sw.INPUT_SHA256}
+    monkeypatch.setattr(sw, "INPUT_SHA256", {n: hashlib.sha256(b).hexdigest() for n, b in contents.items()})
+    (tmp_path / "streams_514.gpkg").write_bytes(contents["streams_514.gpkg"])
+    monkeypatch.setattr(sw, "CachedHTTPClient", lambda **kw: pytest.fail("GEOGLOWS was downloaded again"))
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, "w") as archive:
+        for name, data in contents.items():
+            if name.startswith(sw.SWORD_LAYER):
+                archive.writestr(f"shp/OC/{name}", data)
+    state = SimpleNamespace(folder=tmp_path, opens=[], reads=[], sleeps=[],
+                            failures=[], open_failures=[], corrupt=False)
+
+    def open_remote(url, mode, **kwargs):
+        state.opens.append((url, mode, kwargs))
+        if state.open_failures:
+            raise state.open_failures.pop(0)
+        return io.BytesIO(payload.getvalue())
+
+    read = zipfile.ZipFile.read
+
+    def read_member(archive, name, pwd=None):
+        state.reads.append(name)
+        if name.endswith(".shx"):
+            if state.failures:
+                raise state.failures.pop(0)
+            if state.corrupt:
+                return b"wrong source version"
+        return read(archive, name, pwd)
+
+    monkeypatch.setattr(fsspec, "open", open_remote)
+    monkeypatch.setattr(zipfile.ZipFile, "read", read_member)
+    monkeypatch.setattr("time.sleep", state.sleeps.append)
+    return state
+
+
+@pytest.mark.parametrize("failure", [429, 502, 503, 504, "timeout", "disconnect", "payload", "wrapped504"])
+def test_range_download_reopens_after_transient_error(sword_download, failure):
+    import asyncio
+
+    aiohttp = pytest.importorskip("aiohttp")
+    if isinstance(failure, int):
+        error = _http_error(failure)
+    elif failure == "timeout":
+        error = asyncio.TimeoutError()
+    elif failure == "disconnect":
+        error = aiohttp.ServerDisconnectedError()
+    elif failure == "payload":
+        error = aiohttp.ClientPayloadError("incomplete response")
+    else:
+        error = FileNotFoundError(sw.SWORD_URL)
+        error.__cause__ = _http_error(504)  # fsspec wraps a failed metadata GET.
+    if failure == "wrapped504":
+        sword_download.open_failures = [error]
+    else:
+        sword_download.failures = [error]
+    sw.download_inputs(sword_download.folder)
+    assert sword_download.opens == [(sw.SWORD_URL, "rb", {"block_size": 131072})] * 2
+    assert sword_download.sleeps == [2]
+    assert sword_download.reads.count(f"shp/OC/{sw.SWORD_LAYER}.shp") == 1
+    for name, expected in sw.INPUT_SHA256.items():
+        assert hashlib.sha256((sword_download.folder / name).read_bytes()).hexdigest() == expected
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_range_download_does_not_retry_permanent_http_errors(sword_download, status):
+    error = _http_error(status)
+    sword_download.failures = [error]
+    with pytest.raises(type(error)) as caught:
+        sw.download_inputs(sword_download.folder)
+    assert caught.value is error
+    assert len(sword_download.opens) == 1 and not sword_download.sleeps
+
+
+def test_range_download_does_not_retry_checksum_mismatch(sword_download):
+    sword_download.corrupt = True
+    with pytest.raises(ValueError, match="checksum"):
+        sw.download_inputs(sword_download.folder)
+    assert len(sword_download.opens) == 1 and not sword_download.sleeps
+    assert not (sword_download.folder / f"{sw.SWORD_LAYER}.shx").exists()
+
+
+def test_range_download_does_not_fall_back_when_ranges_are_unsupported(sword_download):
+    sword_download.failures = [ValueError("The HTTP server doesn't appear to support range requests")]
+    with pytest.raises(ValueError, match="support range requests"):
+        sw.download_inputs(sword_download.folder)
+    assert sword_download.opens == [(sw.SWORD_URL, "rb", {"block_size": 131072})]
+    assert not sword_download.sleeps
+
+
+def test_range_download_stops_after_three_attempts(sword_download):
+    sword_download.failures = [_http_error(504) for _ in range(3)]
+    with pytest.raises(type(sword_download.failures[0])):
+        sw.download_inputs(sword_download.folder)
+    assert len(sword_download.opens) == 3
+    assert sword_download.sleeps == [2, 4]
+    assert sword_download.reads.count(f"shp/OC/{sw.SWORD_LAYER}.shp") == 1
+
+
+@pytest.mark.parametrize("seconds,retry", [(10, True), (120, False)])
+def test_range_download_honours_bounded_retry_after(sword_download, seconds, retry):
+    error = _http_error(429, {"Retry-After": str(seconds)})
+    sword_download.failures = [error]
+    if retry:
+        sw.download_inputs(sword_download.folder)
+    else:
+        with pytest.raises(type(error)):
+            sw.download_inputs(sword_download.folder)
+    assert sword_download.sleeps == ([seconds] if retry else [])
+    assert len(sword_download.opens) == (2 if retry else 1)
 
 
 def test_publish_is_scoped_and_rejects_partial_build(published, monkeypatch):

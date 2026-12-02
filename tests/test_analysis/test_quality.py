@@ -221,6 +221,107 @@ class TestPreprocessing:
         pd.testing.assert_index_equal(cleaned.index, original.index)
         pd.testing.assert_frame_equal(df, original)
 
+    @pytest.mark.parametrize("index_kind", ["named", "multi"])
+    def test_fill_missing_preserves_values_without_group_keys(self, index_kind):
+        df = pd.DataFrame({
+            "station_id": ["S", "S", "S", None, "S", None, "S", "EMPTY"],
+            "parameter": ["DO", "DO", "DO", "DO", None, "DO", None, "DO"],
+            "value": ["1", "3", None, "5", "7", None, "invalid", None],
+        }, index=pd.Index(["a", "a", "c", "b", "c", "b", "e", "e"], name="sample"))
+        if index_kind == "multi":
+            df.index = pd.MultiIndex.from_arrays([["batch"] * len(df), df.index], names=["batch", "sample"])
+        original = df.copy()
+        expected = df.assign(value=[1.0, 3.0, 2.0, 5.0, 7.0, np.nan, np.nan, np.nan])
+
+        cleaned = preprocess(df, steps=["fill_missing"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
+    @pytest.mark.parametrize("steps", [None, ["remove_outliers"]], ids=["default", "outliers-only"])
+    @pytest.mark.parametrize("index_kind", ["integer", "named", "multi"])
+    def test_outlier_removal_preserves_other_rows_with_the_same_index(self, steps, index_kind):
+        dates = pd.date_range("2020-01-01", periods=11)
+        df = pd.concat([
+            pd.DataFrame({"station_id": "S", "reading_datetime": dates, "parameter": "DO",
+                          "value": [1.0] * 10 + [100.0]}),
+            pd.DataFrame({"station_id": "S", "reading_datetime": dates, "parameter": "BOD5", "value": 2.0}),
+        ])
+        if index_kind == "named":
+            df.index = pd.Index([f"row-{i}" for i in range(11)] * 2, name="sample")
+        elif index_kind == "multi":
+            df.index = pd.MultiIndex.from_arrays([["batch"] * len(df), df.index], names=["batch", "sample"])
+        original = df.copy()
+        expected = df.iloc[np.arange(len(df)) != 10]
+
+        cleaned = preprocess(df, steps=steps)
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
+    def test_outlier_removal_keeps_missing_values_and_ungrouped_rows(self):
+        df = pd.DataFrame({"parameter": ["DO"] * 13 + [None],
+                           "value": [1.0] * 10 + [100.0, "invalid", None, 999.0]},
+                          index=pd.Index([0] * 14, name="sample"))
+        expected = pd.DataFrame({"parameter": ["DO"] * 12 + [None],
+                                 "value": [1.0] * 10 + [np.nan, np.nan, 999.0]},
+                                index=pd.Index([0] * 13, name="sample"))
+
+        cleaned = preprocess(df, steps=["remove_outliers"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+
+    def test_outlier_removal_keeps_nullable_numeric_missing_values(self):
+        df = pd.DataFrame({"parameter": "DO", "value": pd.array([1.0] * 10 + [100.0, pd.NA], dtype="Float64")},
+                          index=pd.Index([0] * 12, name="sample"))
+        expected = df.iloc[np.arange(len(df)) != 10]
+
+        cleaned = preprocess(df, steps=["remove_outliers"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+
+    @pytest.mark.parametrize("datetime_column", ["reading_datetime", "sample_datetime"])
+    @pytest.mark.parametrize("timezone_aware", [False, True], ids=["naive", "utc"])
+    def test_resample_daily_without_group_columns(self, datetime_column, timezone_aware):
+        dates = ["2020-01-01 00:00", "2020-01-01 12:00", "2020-01-02 00:00"]
+        if timezone_aware:
+            dates = pd.to_datetime(dates, utc=True)
+        df = pd.DataFrame({datetime_column: dates, "value": [1.0, 3.0, 9.0]}, index=["a", "b", "c"])
+        original = df.copy()
+        expected = pd.DataFrame({datetime_column: pd.to_datetime(["2020-01-01", "2020-01-02"], utc=timezone_aware),
+                                 "value": [2.0, 9.0]})
+
+        cleaned = preprocess(df, steps=["resample_daily"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
+    @pytest.mark.parametrize("group_columns", [["station_id"], ["parameter"], ["station_id", "parameter"]])
+    def test_resample_daily_keeps_existing_groups_separate(self, group_columns):
+        dates = ["2020-01-01 00:00", "2020-01-01 12:00", "2020-01-02 00:00"]
+        df = pd.DataFrame({"sample_datetime": dates * 2, "value": [1.0, 3.0, 9.0, 10.0, 30.0, 90.0],
+                           **{col: ["first"] * 3 + ["second"] * 3 for col in group_columns}})
+        expected = pd.DataFrame({**{col: ["first"] * 2 + ["second"] * 2 for col in group_columns},
+                                 "sample_datetime": pd.to_datetime(["2020-01-01", "2020-01-02"] * 2),
+                                 "value": [2.0, 9.0, 20.0, 90.0]})
+
+        cleaned = preprocess(df, steps=["resample_daily"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+
+    def test_resample_daily_without_groups_accepts_an_empty_table(self):
+        df = pd.DataFrame({"reading_datetime": pd.Series(dtype="datetime64[ns]"),
+                           "value": pd.Series(dtype=float)})
+
+        pd.testing.assert_frame_equal(preprocess(df, steps=["resample_daily"]), df)
+
+    def test_resample_daily_without_groups_omits_invalid_dates(self):
+        df = pd.DataFrame({"reading_datetime": ["2020-01-01 00:00", "invalid", "2020-01-01 12:00"],
+                           "value": [1.0, 99.0, 3.0]})
+        expected = pd.DataFrame({"reading_datetime": pd.to_datetime(["2020-01-01"]), "value": [2.0]})
+
+        pd.testing.assert_frame_equal(preprocess(df, steps=["resample_daily"]), expected)
+
     def test_remove_duplicates(self):
         df = _make_df(add_dupes=True)
         cleaned = preprocess(df, steps=["remove_duplicates"])

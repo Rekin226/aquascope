@@ -56,6 +56,7 @@ published except `health/`, whose writer was merged on 2026-10-12 and publishes 
 | `scout/` | live | experimental |
 | `waterbalance/` | live | experimental |
 | `context/` | live | experimental |
+| `swot/geoglows-v2-sword-v17b/vpu=514/` | build available; publication requires the first opt-in `swot-crosswalk.yml` run | experimental |
 | `health/` | from the next scheduled runs | experimental |
 | `samples/` | from the first `mirror-samples.yml` run (added 2026-10-12) | experimental |
 
@@ -312,6 +313,29 @@ Licence: CC BY 4.0. Zandsalimi, Zanko, *GNN4CF: Dataset for Boundary-Aware Graph
 Flood Forecasting*, HydroShare, resource
 [32aac3af553c4e1fbb997ec58d9de9b6](https://www.hydroshare.org/resource/32aac3af553c4e1fbb997ec58d9de9b6/).
 FloPy's Freyberg example, the MODFLOW sample, is not mirrored: the Explorer reads it from GitHub (public domain).
+
+## `swot/`: screened river crosswalk (experimental, pending first publication)
+
+Written manually by [`swot-crosswalk.yml`](https://github.com/Rekin226/aquascope/blob/main/.github/workflows/swot-crosswalk.yml).
+The workflow builds a review artifact by default; only an explicit publish run writes the Archive. There is
+no recurring refresh because the input versions and SHA256 hashes are pinned. The sole supported prefix is
+`swot/geoglows-v2-sword-v17b/vpu=514/` (New Zealand), with these files:
+
+| File | Columns / contract |
+| --- | --- |
+| `crosswalk.csv.gz` | one row per GEOGLOWS `river_id`: `strahler_order`, `geoglows_km2`, `status`, nullable `sword_id` |
+| `candidates.csv.gz` | nearby ordinary SWORD rivers: `river_id`, `sword_id`, `river_name`, `sword_km2`, dimensionless `area_ratio` (GEOGLOWS/SWORD), `near_points` (of five), `mean_distance_m`, `geometry_ok`, `area_ok` |
+| `manifest.json` | `schema_version=1`, `scope`, `method`, source versions and attribution in `sources`, `input_sha256`, file row counts/bytes/hashes in `files`, `summary` (coverage and station checks), `licence`, `caveat` |
+
+Only `status=matched` carries an assigned SWORD ID. `ambiguous`, `no_nearby_river`, `geometry_failed`,
+`area_missing` and `area_failed` preserve the rejection reason. The package reader
+`aquascope.archive.swot_crosswalk.lookup_swot_reach` returns `outside_coverage` for an absent GEOGLOWS ID
+and propagates download errors separately. SWORD IDs are for `SWOT_L2_HR_RiverSP_D`, not other product versions.
+
+The derived data are **CC BY-SA 4.0**: TDX-Hydro (NGA), modified by GEOGLOWS (CC BY-SA 4.0), combined with
+Altenau et al.'s SWORD v17b (CC BY 4.0, DOI [10.5281/zenodo.15299138](https://doi.org/10.5281/zenodo.15299138)).
+This is a candidate screen, not ground truth, human verification or a claim of SWOT observation availability.
+Source geometry is not republished. See the [method, source terms and limitations](guides/swot-crosswalk.md).
 
 ## Changing this page
 

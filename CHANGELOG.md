@@ -7,6 +7,9 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Build and read a versioned New Zealand GEOGLOWS-to-SWORD screening crosswalk (#788),
+  with candidate evidence, pinned inputs and an opt-in Archive publication workflow.
+
 - **River reach names** (#721): deployments can configure Overpass to find a named OpenStreetMap waterway near a snapped reach. The card displays its fallback immediately, reuses successful lookups, and links to OpenStreetMap attribution.
 
 - Quality reports detect outages at stations sampled more than once per day, using the observed cadence

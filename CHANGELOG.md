@@ -7,6 +7,11 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Workbench previews and Analyst Python results serialize pandas nullable values and missing timestamps as JSON null.
+
+- Build and read a versioned New Zealand GEOGLOWS-to-SWORD screening crosswalk (#788),
+  with candidate evidence, pinned inputs and an opt-in Archive publication workflow.
+
 - **River reach names** (#721): deployments can configure Overpass to find a named OpenStreetMap waterway near a snapped reach. The card displays its fallback immediately, reuses successful lookups, and links to OpenStreetMap attribution.
 
 - Quality reports detect outages at stations sampled more than once per day, using the observed cadence
@@ -16,6 +21,8 @@ All notable changes to AquaScope are documented here.
   with an outlier after combining parameter tables.
 
 - Filling missing values preserves existing numeric observations in rows without a station or parameter key.
+
+- Daily preprocessing computes daily means for a table without station or parameter columns.
 
 ### Fixed
 - **Cite 1.4.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.4.0's Zenodo DOI (10.5281/zenodo.24654147). v1.3.0's DOI (10.5281/zenodo.24450422) is recorded too, since its follow-up was missed.

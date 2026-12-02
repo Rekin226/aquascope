@@ -9,6 +9,7 @@ numbers they produced behind Streamlit.
 from __future__ import annotations
 
 import json
+from io import StringIO
 
 import numpy as np
 import pandas as pd
@@ -254,6 +255,29 @@ def test_preprocess_reports_what_it_did(quality_frame: pd.DataFrame) -> None:
 def test_preprocess_names_a_step_it_does_not_know() -> None:
     df = pd.DataFrame({"value": [1.0, 2.0]})
     assert wb.preprocess(df, steps=["remove_duplicates", "teleport"])["unknown_steps"] == ["teleport"]
+
+
+@pytest.mark.parametrize("steps", [None, ["fill_missing"]], ids=["default", "fill-only"])
+def test_preprocess_preserves_csv_values_without_group_keys(steps) -> None:
+    csv = """station_id,parameter,reading_datetime,value
+S,DO,2020-01-01,1
+S,DO,2020-01-02,3
+S,DO,2020-01-03,
+,DO,2020-01-04,5
+S,,2020-01-05,7
+,DO,2020-01-06,
+S,,2020-01-07,
+EMPTY,DO,2020-01-08,
+"""
+    df = pd.read_csv(StringIO(csv))
+    original = df.copy()
+    expected = df.assign(value=[1.0, 3.0, 2.0, 5.0, 7.0, np.nan, np.nan, np.nan])
+
+    result = wb.preprocess(df, steps=steps)
+
+    assert result["n_before"] == result["n_after"] == len(df)
+    pd.testing.assert_frame_equal(result["frame"], expected)
+    pd.testing.assert_frame_equal(df, original)
 
 
 # ── groundwater and aquifer ─────────────────────────────────────────────────

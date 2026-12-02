@@ -117,6 +117,40 @@ def test_jsonable_turns_nan_and_infinity_into_null() -> None:
     assert wb.jsonable(np.array([1, 2])) == [1, 2]
 
 
+@pytest.mark.parametrize("missing", [pd.NA, pd.NaT])
+def test_jsonable_turns_pandas_missing_scalars_into_null(missing) -> None:
+    assert wb.jsonable(missing) is None
+
+
+@pytest.mark.parametrize("dtype, value", [("Int64", 5), ("Float64", 5.5), ("boolean", True), ("string", "S")])
+def test_jsonable_preserves_nullable_series_values_and_missing_index(dtype, value) -> None:
+    series = pd.Series(pd.array([value, pd.NA], dtype=dtype), index=pd.Index(["first", pd.NA], dtype="string"))
+
+    result = wb.jsonable(series)
+
+    assert json.loads(json.dumps(result, allow_nan=False)) == {"index": ["first", None], "values": [value, None]}
+
+
+def test_preprocess_nullable_csv_preview_is_strict_json() -> None:
+    csv = """station_id,parameter,sample_datetime,value,checked
+S,DO,2020-01-01,5,true
+S,DO,2020-01-02,,
+"""
+    df = pd.read_csv(StringIO(csv), dtype_backend="numpy_nullable")
+    df["sample_datetime"] = pd.to_datetime(df["sample_datetime"])
+    df.loc[1, "sample_datetime"] = pd.NaT
+    original = df.copy(deep=True)
+
+    result = wb.run("preprocess", df, steps=["remove_duplicates"])
+
+    payload = json.loads(_strict_json(result))
+    assert payload["preview"]["rows"] == [["S", "DO", "2020-01-01T00:00:00", 5, True],
+                                          ["S", "DO", None, None, None]]
+    assert result["n_before"] == result["n_after"] == 2
+    pd.testing.assert_frame_equal(result["frame"], original)
+    pd.testing.assert_frame_equal(df, original)
+
+
 @pytest.mark.parametrize("analysis,kwargs", [
     ("flow_duration", {}),
     ("baseflow", {"method": "lyne_hollick"}),

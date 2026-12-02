@@ -246,6 +246,48 @@ class TestPreprocessing:
 
         pd.testing.assert_frame_equal(cleaned, expected)
 
+    @pytest.mark.parametrize("datetime_column", ["reading_datetime", "sample_datetime"])
+    @pytest.mark.parametrize("timezone_aware", [False, True], ids=["naive", "utc"])
+    def test_resample_daily_without_group_columns(self, datetime_column, timezone_aware):
+        dates = ["2020-01-01 00:00", "2020-01-01 12:00", "2020-01-02 00:00"]
+        if timezone_aware:
+            dates = pd.to_datetime(dates, utc=True)
+        df = pd.DataFrame({datetime_column: dates, "value": [1.0, 3.0, 9.0]}, index=["a", "b", "c"])
+        original = df.copy()
+        expected = pd.DataFrame({datetime_column: pd.to_datetime(["2020-01-01", "2020-01-02"], utc=timezone_aware),
+                                 "value": [2.0, 9.0]})
+
+        cleaned = preprocess(df, steps=["resample_daily"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+        pd.testing.assert_frame_equal(df, original)
+
+    @pytest.mark.parametrize("group_columns", [["station_id"], ["parameter"], ["station_id", "parameter"]])
+    def test_resample_daily_keeps_existing_groups_separate(self, group_columns):
+        dates = ["2020-01-01 00:00", "2020-01-01 12:00", "2020-01-02 00:00"]
+        df = pd.DataFrame({"sample_datetime": dates * 2, "value": [1.0, 3.0, 9.0, 10.0, 30.0, 90.0],
+                           **{col: ["first"] * 3 + ["second"] * 3 for col in group_columns}})
+        expected = pd.DataFrame({**{col: ["first"] * 2 + ["second"] * 2 for col in group_columns},
+                                 "sample_datetime": pd.to_datetime(["2020-01-01", "2020-01-02"] * 2),
+                                 "value": [2.0, 9.0, 20.0, 90.0]})
+
+        cleaned = preprocess(df, steps=["resample_daily"])
+
+        pd.testing.assert_frame_equal(cleaned, expected)
+
+    def test_resample_daily_without_groups_accepts_an_empty_table(self):
+        df = pd.DataFrame({"reading_datetime": pd.Series(dtype="datetime64[ns]"),
+                           "value": pd.Series(dtype=float)})
+
+        pd.testing.assert_frame_equal(preprocess(df, steps=["resample_daily"]), df)
+
+    def test_resample_daily_without_groups_omits_invalid_dates(self):
+        df = pd.DataFrame({"reading_datetime": ["2020-01-01 00:00", "invalid", "2020-01-01 12:00"],
+                           "value": [1.0, 99.0, 3.0]})
+        expected = pd.DataFrame({"reading_datetime": pd.to_datetime(["2020-01-01"]), "value": [2.0]})
+
+        pd.testing.assert_frame_equal(preprocess(df, steps=["resample_daily"]), expected)
+
     def test_remove_duplicates(self):
         df = _make_df(add_dupes=True)
         cleaned = preprocess(df, steps=["remove_duplicates"])

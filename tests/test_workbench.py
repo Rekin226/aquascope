@@ -280,6 +280,27 @@ EMPTY,DO,2020-01-08,
     pd.testing.assert_frame_equal(df, original)
 
 
+def test_preprocess_resamples_an_ungrouped_csv() -> None:
+    csv = """reading_datetime,value
+2020-01-01T00:00:00,1
+2020-01-01T12:00:00,3
+2020-01-02T00:00:00,9
+"""
+    df = pd.read_csv(StringIO(csv))
+    original = df.copy()
+    expected = pd.DataFrame({"reading_datetime": pd.to_datetime(["2020-01-01", "2020-01-02"]),
+                             "value": [2.0, 9.0]})
+    assert "resample_daily" in wb.run("quality", df)["recommended_steps"]
+
+    result = wb.run("preprocess", df, steps=["resample_daily"])
+
+    assert result["unknown_steps"] == []
+    assert result["n_before"] == 3
+    assert result["n_after"] == 2
+    pd.testing.assert_frame_equal(result["frame"], expected)
+    pd.testing.assert_frame_equal(df, original)
+
+
 # ── groundwater and aquifer ─────────────────────────────────────────────────
 
 

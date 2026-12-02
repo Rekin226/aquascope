@@ -20,6 +20,8 @@ All notable changes to AquaScope are documented here.
 
 - Filling missing values preserves existing numeric observations in rows without a station or parameter key.
 
+- Daily preprocessing computes daily means for a table without station or parameter columns.
+
 ## [1.4.0] - 2026-11-29
 
 The Study maps the flood. Flood it now runs as a screening inundation study from the Explorer, CLI or MCP,

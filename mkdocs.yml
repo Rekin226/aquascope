@@ -152,6 +152,7 @@ nav:
   - Guides:
     - NZ SWOT reach crosswalk: guides/swot-crosswalk.md
     - Architecture: guides/architecture.md
+    - SWOT Hydrocron client: guides/hydrocron-client.md
     - Running pipelines: guides/running_pipelines.md
     - Adding a data source: guides/adding_data_source.md
     - Adding a methodology: guides/adding_methodology.md

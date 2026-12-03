@@ -7,6 +7,9 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- A shared, keyless Hydrocron client reads SWOT river and lake observations with dates, quality flags and units,
+  with cached HTTP, an Explorer worker entry point and recorded-response tests (#788).
+
 - Workbench previews and Analyst Python results serialize pandas nullable values and missing timestamps as JSON null.
 
 - Keep Hargreaves reference evapotranspiration at or above zero on very cold days.

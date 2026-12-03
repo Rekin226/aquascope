@@ -11,6 +11,9 @@ All notable changes to AquaScope are documented here.
 
 - Add an opt-in SWOT water-level table to the Explorer River tab for the New Zealand pilot crosswalk,
   with observation dates and raw quality flags (#788).
+- New `WaterQualityAnnualSummary` schema for sources that publish only yearly mean/min/max per station and parameter
+  (first user: Brazil ANA RNQA, #346). It is kept apart from `WaterQualitySample`, so the WHO screen and WQI code never
+  read an annual mean as a single reading.
 
 - A shared, keyless Hydrocron client reads SWOT river and lake observations with dates, quality flags and units,
   with cached HTTP, an Explorer worker entry point and recorded-response tests (#788).

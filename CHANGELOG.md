@@ -7,6 +7,8 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Add a daily GR5J simulator and compare its discharge and state traces with an independent airGR reference (#311).
+
 - Workbench previews and Analyst Python results serialize pandas nullable values and missing timestamps as JSON null.
 
 - Build and read a versioned New Zealand GEOGLOWS-to-SWORD screening crosswalk (#788),

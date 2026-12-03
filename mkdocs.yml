@@ -150,6 +150,7 @@ nav:
     - Potomac flood frequency: examples/potomac_flood_frequency.md
     - Durance snowmelt and runoff: examples/durance_cemaneige.md
   - Guides:
+    - NZ SWOT reach crosswalk: guides/swot-crosswalk.md
     - Architecture: guides/architecture.md
     - SWOT Hydrocron client: guides/hydrocron-client.md
     - Running pipelines: guides/running_pipelines.md

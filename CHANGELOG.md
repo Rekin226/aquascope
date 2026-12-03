@@ -12,6 +12,8 @@ All notable changes to AquaScope are documented here.
 
 - Workbench previews and Analyst Python results serialize pandas nullable values and missing timestamps as JSON null.
 
+- Keep Hargreaves reference evapotranspiration at or above zero on very cold days.
+
 - Build and read a versioned New Zealand GEOGLOWS-to-SWORD screening crosswalk (#788),
   with candidate evidence, pinned inputs and an opt-in Archive publication workflow.
 

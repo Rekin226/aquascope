@@ -24,6 +24,8 @@ All notable changes to AquaScope are documented here.
 
 - Daily preprocessing computes daily means for a table without station or parameter columns.
 
+- Normalization preserves missing observations in constant or empty parameter groups and handles nullable values.
+
 ### Fixed
 - **Cite 1.4.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.4.0's Zenodo DOI (10.5281/zenodo.24654147). v1.3.0's DOI (10.5281/zenodo.24450422) is recorded too, since its follow-up was missed.
 

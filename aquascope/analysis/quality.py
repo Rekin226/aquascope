@@ -212,8 +212,8 @@ def preprocess(df: pd.DataFrame, steps: list[str] | None = None) -> pd.DataFrame
             if "parameter" in result.columns and "value" in result.columns:
                 result["value"] = pd.to_numeric(result["value"], errors="coerce")
                 result["value_normalized"] = result.groupby("parameter")["value"].transform(
-                    lambda s: (s - s.mean()) / s.std() if s.std() > 0 else 0
-                )
+                    lambda s: (s - s.mean()) / s.std() if s.count() > 1 and s.std() > 0 else 0
+                ).where(result["value"].notna())
                 logger.info("normalize: added value_normalized column (z-score per parameter)")
 
         elif step == "resample_daily":

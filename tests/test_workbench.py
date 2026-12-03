@@ -291,6 +291,21 @@ def test_preprocess_names_a_step_it_does_not_know() -> None:
     assert wb.preprocess(df, steps=["remove_duplicates", "teleport"])["unknown_steps"] == ["teleport"]
 
 
+def test_preprocess_normalizes_a_csv_without_filling_missing_observations() -> None:
+    df = pd.read_csv(StringIO("parameter,value\nDO,5\nDO,5\nDO,\n"))
+    original = df.copy()
+
+    result = wb.run("preprocess", df, steps=["normalize"])
+
+    assert result["unknown_steps"] == []
+    assert result["n_before"] == result["n_after"] == len(df)
+    pd.testing.assert_series_equal(result["frame"]["value_normalized"],
+                                   pd.Series([0.0, 0.0, np.nan], name="value_normalized"))
+    pd.testing.assert_series_equal(result["frame"]["value"], original["value"])
+    pd.testing.assert_frame_equal(df, original)
+    _strict_json(result)
+
+
 @pytest.mark.parametrize("steps", [None, ["fill_missing"]], ids=["default", "fill-only"])
 def test_preprocess_preserves_csv_values_without_group_keys(steps) -> None:
     csv = """station_id,parameter,reading_datetime,value

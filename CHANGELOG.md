@@ -8,6 +8,8 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 - Add a daily GR5J simulator and compare its discharge and state traces with an independent airGR reference (#311).
+- A shared, keyless Hydrocron client reads SWOT river and lake observations with dates, quality flags and units,
+  with cached HTTP, an Explorer worker entry point and recorded-response tests (#788).
 
 - Workbench previews and Analyst Python results serialize pandas nullable values and missing timestamps as JSON null.
 

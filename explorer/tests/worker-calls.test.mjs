@@ -59,6 +59,7 @@ test("Study loads maxima codec for an approved inundation step", async () => {
 // Two calls of each type, the first slower to start than the second: the order that cleared the first one's
 // arguments when they travelled through one global per type (several gauges selected quickly).
 const CASES = [
+  ["swot_reach", "river_id", { river_id: "570053653" }, { river_id: "570072056" }],
   ["hydrocron", "feature_id", { feature_id: "63470800171" }, { feature_id: "6350036102" }],
   ["assess", "lat", { lat: 10, lon: 1 }, { lat: 20, lon: 2 }],
   ["engineering", "tool", { op: "export", tool: "hecras" }, { op: "export", tool: "swmm" }],

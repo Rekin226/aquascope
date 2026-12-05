@@ -29,7 +29,6 @@ quickstart. No stable name was removed or renamed.
 Thanks to Duo-ee, sanchezhenrique, slotadavid and chenyangsu for their work this cycle.
 
 ### Added
-- **Archive health reports identify partial BOM station catalogs and large station-count drops** (#289). Partial requests appear as non-fatal warnings; count comparisons require an unrestricted run and a previous catalog explicitly marked complete.
 - **A regression test for the weekly harvest's two silent failures** (#449, after #603). `tests/test_ci/test_harvest_publish.py` reads `harvest.yml` and fails when a step before the publish loses `continue-on-error` (a timeout would again skip the publish, as on 2026-09-21), or when "Fail when a scheduled run published nothing" stops running on `always()`, stops being limited to scheduled runs with a token, stops treating a skipped publish as not published, or no longer exits 1.
 - **Flood it as a screening inundation study** (#787): runs from the Explorer, CLI or MCP. The bundle includes a
   georeferenced peak-depth raster, and the study reports its agreement (CSI, hit rate, false alarm ratio) with

@@ -4,10 +4,10 @@ Implements the GR4J lumped conceptual model (Perrin, Michel & Andreassian,
 2003), widely used in operational hydrology, and the five- and six-parameter
 GR5J/GR6J daily runoff simulators.
 
-GR4J simulates streamflow from precipitation and potential
+The GR models simulate streamflow from precipitation and potential
 evapotranspiration (PET) alone, without requiring observed discharge as
 an input (unlike the statistical/ML models in this package, which learn
-from historical streamflow). Calibration — finding the 4 parameters that
+from historical streamflow). Calibration — finding the parameters that
 best reproduce an observed discharge record — is a separate step handled
 by :func:`calibrate`.
 
@@ -32,14 +32,57 @@ from aquascope.models.cemaneige import CemaNeige
 
 logger = logging.getLogger(__name__)
 
-# Standard GR4J parameter bounds from the literature (Perrin et al. 2003;
-# airGR package defaults). X1/X3 in mm, X2 in mm/day, X4 in days.
+# Existing AquaScope GR4J search window, retained for compatibility.
+# X1/X3 in mm, X2 in mm/day, X4 in days.
 GR4J_PARAM_BOUNDS: dict[str, tuple[float, float]] = {
-    "X1": (1.0, 1500.0),   # production store capacity (mm)
-    "X2": (-10.0, 5.0),    # groundwater exchange coefficient (mm/day)
-    "X3": (1.0, 500.0),    # routing store capacity (mm)
-    "X4": (0.5, 10.0),     # unit hydrograph time base (days)
+    "X1": (1.0, 1500.0),  # production store capacity (mm)
+    "X2": (-10.0, 5.0),  # groundwater exchange coefficient (mm/day)
+    "X3": (1.0, 500.0),  # routing store capacity (mm)
+    "X4": (0.5, 10.0),  # unit hydrograph time base (days)
 }
+
+
+# airGR 1.7.9 CreateCalibOptions: transform each endpoint of [-9.99, 9.99]
+# with TransfoParam_GR5J/GR6J. These are algorithmic search defaults, not
+# physical constraints or basin-specific parameter recommendations.
+GR5J_PARAM_BOUNDS: dict[str, tuple[float, float]] = {
+    "X1": (math.exp(-9.99), math.exp(9.99)),
+    "X2": (math.sinh(-9.99), math.sinh(9.99)),
+    "X3": (math.exp(-9.99), math.exp(9.99)),
+    "X4": (0.5, 20.0),
+    "X5": (0.0, 1.0),
+}
+GR6J_PARAM_BOUNDS: dict[str, tuple[float, float]] = {
+    **GR5J_PARAM_BOUNDS,
+    "X5": (-1.998, 1.998),
+    "X6": (math.exp(-9.99), math.exp(9.99)),
+}
+
+
+def _gr_to_calibration_space(name: str, value: float, model: str) -> float:
+    """Map physical GR5J/GR6J parameters to airGR's search coordinates."""
+    if name in {"X1", "X3", "X6"}:
+        return math.log(value)
+    if name == "X2":
+        return math.asinh(value)
+    if name == "X4":
+        return (value - 0.5) * 19.98 / 19.5 - 9.99
+    if name == "X5":
+        return value * 19.98 - 9.99 if model == "gr5j" else value * 5.0
+    return value  # CemaNeige CTG and Kf retain their existing physical scale.
+
+
+def _gr_from_calibration_space(name: str, value: float, model: str) -> float:
+    """Map search coordinates back to physical parameter units."""
+    if name in {"X1", "X3", "X6"}:
+        return math.exp(value)
+    if name == "X2":
+        return math.sinh(value)
+    if name == "X4":
+        return 0.5 + (value + 9.99) * 19.5 / 19.98
+    if name == "X5":
+        return (value + 9.99) / 19.98 if model == "gr5j" else value / 5.0
+    return value
 
 
 def _symmetric_unit_hydrograph(x4: float) -> np.ndarray:
@@ -501,12 +544,13 @@ class GR6J:
 
 @dataclass
 class CalibrationResult:
-    """Result of calibrating a GR4J model against observed discharge.
+    """Result of calibrating a daily GR model against observed discharge.
 
     Attributes
     ----------
     params : dict
-        Best-fit parameters (X1-X4).
+        Best-fit parameters in physical units (X1-X4, X1-X5 or X1-X6,
+        plus CTG/Kf when CemaNeige forcing was supplied).
     objective_value : float
         Final objective function value (the metric being optimized,
         negated internally for minimization — reported here in its
@@ -536,18 +580,20 @@ def calibrate(
     param_bounds: dict[str, tuple[float, float]] | None = None,
     seed: int | None = 42,
     maxiter: int = 100,
+    *,
+    model: str = "gr4j",
 ) -> CalibrationResult:
-    """Calibrate GR4J parameters against observed discharge.
+    """Calibrate GR4J, GR5J or GR6J parameters against observed discharge.
 
     Uses ``scipy.optimize.differential_evolution`` (a global optimizer,
-    avoiding a SCE-UA dependency) to find the X1-X4 parameter set that
+    avoiding a SCE-UA dependency) to find the selected model's parameters that
     maximizes the chosen objective function over the post-warmup period.
 
     Parameters
     ----------
     precip : pd.Series or CemaNeige
         Daily precipitation (mm/day), or prepared elevation-band forcing to fit
-        the two CemaNeige snow parameters CTG and Kf alongside X1-X4.
+        the two CemaNeige snow parameters CTG and Kf alongside the GR parameters.
     pet : pd.Series
         Daily potential evapotranspiration (mm/day).
     observed : pd.Series
@@ -559,13 +605,19 @@ def calibrate(
         Initial days excluded from the objective calculation (but still
         simulated, to spin up store states).
     param_bounds : dict, optional
-        Override bounds for any of X1-X4 and, when using CemaNeige, CTG
+        Override physical bounds for any of the selected model's X1-X4/5/6
+        and, when using CemaNeige, CTG
         (default 0–1) and Kf (default 0–10 mm per degree C per day).
         Equal bounds hold a parameter fixed.
     seed : int, optional
         Random seed for reproducibility.
     maxiter : int
         Maximum optimizer generations.
+    model : str
+        ``"gr4j"`` (default), ``"gr5j"`` or ``"gr6j"``. The GR4J search
+        retains its existing bounds and physical coordinates. GR5J/GR6J use
+        airGR 1.7.9's transformed search coordinates and default search ranges;
+        caller-supplied bounds and returned parameters remain in physical units.
 
     Returns
     -------
@@ -584,18 +636,41 @@ def calibrate(
         raise ValueError(f"Unknown objective '{objective}'. Choose from {list(objective_fns)}.")
     objective_fn = objective_fns[objective]
 
-    bounds = dict(GR4J_PARAM_BOUNDS)
-    order = ["X1", "X2", "X3", "X4"]
+    model_classes: dict[str, type[GR4J] | type[GR5J] | type[GR6J]] = {
+        "gr4j": GR4J,
+        "gr5j": GR5J,
+        "gr6j": GR6J,
+    }
+    default_bounds = {
+        "gr4j": GR4J_PARAM_BOUNDS,
+        "gr5j": GR5J_PARAM_BOUNDS,
+        "gr6j": GR6J_PARAM_BOUNDS,
+    }
+    if model not in model_classes:
+        raise ValueError(f"Unknown model '{model}'. Choose from {list(model_classes)}.")
+    model_class = model_classes[model]
+    bounds = dict(default_bounds[model])
+    order = list(bounds)
+    n_gr_params = len(order)
+    if model != "gr4j" and (
+        not isinstance(warmup_days, (int, np.integer)) or not 0 <= warmup_days < len(observed)
+    ):
+        raise ValueError("Calibration warm-up must leave observations to evaluate.")
     if isinstance(precip, CemaNeige):
         if not precip.index.equals(pet.index) or not precip.index.equals(observed.index):
             raise ValueError("CemaNeige, PET and observed discharge must cover the same dates.")
         if not np.isfinite(pet.to_numpy(dtype=float)).all() or (pet < 0).any():
             raise ValueError("Daily PET must be finite and non-negative.")
-        if not 0 <= warmup_days < len(observed) or not np.isfinite(observed.iloc[warmup_days:]).any():
+        snow_observed = observed.iloc[warmup_days:]
+        if model != "gr4j":
+            snow_observed = snow_observed.to_numpy(dtype=float, na_value=np.nan)
+        if not 0 <= warmup_days < len(observed) or not np.isfinite(snow_observed).any():
             raise ValueError("CemaNeige calibration requires observations after the warm-up period.")
         bounds.update({"CTG": (0.0, 1.0), "Kf": (0.0, 10.0)})
         order.extend(["CTG", "Kf"])
     if param_bounds:
+        if model != "gr4j" and (unknown := set(param_bounds) - set(order)):
+            raise ValueError(f"Unknown calibration bounds for {model}: {sorted(unknown)}")
         bounds.update(param_bounds)
     if isinstance(precip, CemaNeige):
         low, high = bounds["CTG"]
@@ -604,37 +679,97 @@ def calibrate(
             raise ValueError("Calibration bounds must keep CTG in [0, 1] and Kf finite and non-negative.")
     bounds_list = [bounds[k] for k in order]
 
+    if model != "gr4j":
+        idx = precip.index
+        if (
+            not isinstance(idx, pd.DatetimeIndex)
+            or not len(idx)
+            or idx.hasnans
+            or not idx.equals(pet.index)
+            or not idx.equals(observed.index)
+            or not idx.equals(pd.date_range(idx[0], periods=len(idx), freq="D"))
+        ):
+            raise ValueError(f"{model} calibration requires aligned consecutive daily dates.")
+        if not np.isfinite(observed.iloc[warmup_days:].to_numpy(dtype=float, na_value=np.nan)).any():
+            raise ValueError("Calibration requires finite observations after the warm-up period.")
+        forcing = [pet] if isinstance(precip, CemaNeige) else [precip, pet]
+        for series in forcing:
+            values = series.to_numpy(dtype=float, na_value=np.nan)
+            if not np.isfinite(values).all() or (values < 0).any():
+                raise ValueError("Calibration forcing must be finite and non-negative.")
+        for name in order:
+            low, high = bounds[name]
+            if not (math.isfinite(low) and math.isfinite(high) and low <= high):
+                raise ValueError(f"Calibration bounds for {name} must be finite and ordered.")
+            if name in {"X1", "X3", "X4", "X6"} and low <= 0:
+                raise ValueError(f"Calibration bounds for {name} must be positive.")
+        search_bounds = [
+            (_gr_to_calibration_space(name, low, model), _gr_to_calibration_space(name, high, model))
+            for name, (low, high) in zip(order, bounds_list, strict=True)
+        ]
+    else:
+        search_bounds = bounds_list
+
     obs_eval = observed.values[warmup_days:]
+    if model != "gr4j":
+        obs_eval = observed.iloc[warmup_days:].to_numpy(dtype=float, na_value=np.nan)
+        finite_observations = obs_eval[np.isfinite(obs_eval)]
+        # Check equality before logarithms or means can manufacture a tiny
+        # nonzero variance from a constant observation record.
+        if len(finite_observations) < 2 or (finite_observations == finite_observations[0]).all():
+            raise ValueError(f"Cannot evaluate {objective} on the post-warm-up observations.")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            reference_score = objective_fn(obs_eval, obs_eval)
+        if not np.isfinite(reference_score):
+            raise ValueError(f"Cannot evaluate {objective} on the post-warm-up observations.")
 
     def simulate(x: np.ndarray) -> pd.Series:
-        model = GR4J(*(float(v) for v in x[:4]))
-        liquid = precip.simulate(ctg=float(x[4]), kf=float(x[5])).liquid if isinstance(precip, CemaNeige) else precip
-        return model.simulate(liquid, pet, warmup_days=warmup_days).streamflow
+        physical = decode(x)
+        rainfall_model = model_class(*(float(v) for v in physical[:n_gr_params]))
+        liquid = (
+            precip.simulate(ctg=float(physical[n_gr_params]), kf=float(physical[n_gr_params + 1])).liquid
+            if isinstance(precip, CemaNeige)
+            else precip
+        )
+        return rainfall_model.simulate(liquid, pet).streamflow
+
+    def decode(x: np.ndarray) -> list[float]:
+        if model == "gr4j":
+            return [float(v) for v in x]
+        # Keep fixed values exact and roundoff at transformed endpoints inside
+        # the caller's physical bounds.
+        return [
+            low if low == high else min(high, max(low, _gr_from_calibration_space(name, float(v), model)))
+            for name, v, (low, high) in zip(order, x, bounds_list, strict=True)
+        ]
 
     def neg_objective(x: np.ndarray) -> float:
         sim_eval = simulate(x).values[warmup_days:]
         score = objective_fn(obs_eval, sim_eval)
-        if np.isnan(score):
+        if not np.isfinite(score):
             return 1e6  # heavily penalize degenerate parameter sets
         return -score
 
     opt_result = differential_evolution(
         neg_objective,
-        bounds=bounds_list,
+        bounds=search_bounds,
         seed=seed,
         maxiter=maxiter,
         polish=True,
         tol=1e-6,
     )
+    best_simulated = simulate(opt_result.x)
+    if model != "gr4j" and not np.isfinite(objective_fn(obs_eval, best_simulated.values[warmup_days:])):
+        raise ValueError(f"No finite {objective} score found within the {model} calibration bounds.")
 
-    best_params = dict(zip(order, opt_result.x, strict=True))
+    best_params = dict(zip(order, (float(v) for v in decode(opt_result.x)), strict=True))
 
     return CalibrationResult(
         params=best_params,
         objective_value=float(-opt_result.fun),
         objective_name=objective,
         n_iterations=int(opt_result.nit),
-        simulated=simulate(opt_result.x),
+        simulated=best_simulated,
     )
 
 

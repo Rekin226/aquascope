@@ -7,6 +7,7 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Calibrate GR5J/GR6J, including CemaNeige forcing, with model-specific transformed search ranges while retaining GR4J as the default (#311).
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
 - Add a daily GR5J simulator and compare its discharge and state traces with an independent airGR reference (#311).
 - A shared, keyless Hydrocron client reads SWOT river and lake observations with dates, quality flags and units,

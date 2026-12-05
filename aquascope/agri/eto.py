@@ -438,7 +438,9 @@ def hargreaves(t_min: float, t_max: float, ra: float) -> float:
     if td < 0:
         td = 0.0
     # Ra is in MJ/m²/day; multiply by 0.408 to convert to mm/day equivalent
-    return 0.0023 * (t_mean + 17.8) * math.sqrt(td) * ra * 0.408
+    eto = 0.0023 * (t_mean + 17.8) * math.sqrt(td) * ra * 0.408
+    # Cold extrapolation can give a negative estimate, which is not physical.
+    return max(eto, 0.0)
 
 
 def penman_monteith_series(

@@ -244,6 +244,12 @@ class TestHargreaves:
         eto = hargreaves(25.0, 25.0, 30.0)
         assert eto == 0.0
 
+    def test_cold_day_is_non_negative(self):
+        """Cold-weather extrapolation should not return a negative ET₀."""
+        ra = extraterrestrial_radiation(64.8, 60)
+        assert ra > 0.0
+        assert hargreaves(-26.0, -14.0, ra) == 0.0
+
 
 # =========================================================================
 # Crop coefficients and water requirements

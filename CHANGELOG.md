@@ -7,37 +7,44 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
-- Add a daily GR5J simulator and compare its discharge and state traces with an independent airGR reference (#311).
+## [1.5.0] - 2026-12-06
 
-- Add an opt-in SWOT water-level table to the Explorer River tab for the New Zealand pilot crosswalk,
-  with observation dates and raw quality flags (#788).
+Satellite water levels and a second rainfall-runoff model. A daily GR5J simulator joins GR4J and is checked
+against an independent airGR reference, and the Explorer River tab can show SWOT water levels for the New
+Zealand pilot, backed by a shared keyless Hydrocron client and a GEOGLOWS-to-SWORD crosswalk. Deployments can
+name a snapped river reach from OpenStreetMap, and a run of data-cleaning fixes keeps missing observations,
+repeated index labels and sub-daily records intact. No stable name was removed or renamed.
+Thanks to Duo-ee for their work this cycle.
 
-- A shared, keyless Hydrocron client reads SWOT river and lake observations with dates, quality flags and units,
-  with cached HTTP, an Explorer worker entry point and recorded-response tests (#788).
+### Added
+- **GR5J daily simulator** (#311): a daily GR5J model with a comparison of its discharge and state traces against an
+  independent airGR reference.
+- **SWOT water levels in the Explorer** (#788): an opt-in table on the River tab for the New Zealand pilot
+  crosswalk, with observation dates and raw quality flags.
+- **A shared Hydrocron client** (#788): a keyless reader for SWOT river and lake observations with dates, quality
+  flags and units, cached HTTP, an Explorer worker entry point and recorded-response tests.
+- **New Zealand GEOGLOWS-to-SWORD crosswalk** (#788): a versioned screening crosswalk you can build and read, with
+  candidate evidence, pinned inputs and an opt-in Archive publication workflow.
+- **River reach names** (#721): deployments can configure Overpass to find a named OpenStreetMap waterway near a
+  snapped reach. The card displays its fallback immediately, reuses successful lookups, and links to OpenStreetMap
+  attribution.
 
-- Workbench previews and Analyst Python results serialize pandas nullable values and missing timestamps as JSON null.
-
-- Keep Hargreaves reference evapotranspiration at or above zero on very cold days.
-
-- Build and read a versioned New Zealand GEOGLOWS-to-SWORD screening crosswalk (#788),
-  with candidate evidence, pinned inputs and an opt-in Archive publication workflow.
-
-- **River reach names** (#721): deployments can configure Overpass to find a named OpenStreetMap waterway near a snapped reach. The card displays its fallback immediately, reuses successful lookups, and links to OpenStreetMap attribution.
-
-- Quality reports detect outages at stations sampled more than once per day, using the observed cadence
-  and reporting gaps of at least one full day.
-
-- Outlier removal selects observations by row position, preserving normal readings that share an index label
-  with an outlier after combining parameter tables.
-
-- Filling missing values preserves existing numeric observations in rows without a station or parameter key.
-
-- Daily preprocessing computes daily means for a table without station or parameter columns.
-
-- Normalization preserves missing observations in constant or empty parameter groups and handles nullable values.
+### Changed
+- **Quality reports for sub-daily stations**: stations sampled more than once per day now report outages using the
+  observed cadence, with gaps of at least one full day.
+- **Daily preprocessing** computes daily means for a table without station or parameter columns.
 
 ### Fixed
-- **Cite 1.4.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.4.0's Zenodo DOI (10.5281/zenodo.24654147). v1.3.0's DOI (10.5281/zenodo.24450422) is recorded too, since its follow-up was missed.
+- **Missing values in the Workbench and Analyst**: previews and Python results serialize pandas nullable values and
+  missing timestamps as JSON null.
+- **Hargreaves evapotranspiration** stays at or above zero on very cold days.
+- **Outlier removal** selects observations by row position, so normal readings that share an index label with an
+  outlier are kept after parameter tables are combined.
+- **Filling missing values** keeps existing numeric observations in rows without a station or parameter key.
+- **Normalization** preserves missing observations in constant or empty parameter groups and handles nullable values.
+- **Cite 1.4.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the
+  Studio deliverables now name v1.4.0's Zenodo DOI (10.5281/zenodo.24654147). v1.3.0's DOI
+  (10.5281/zenodo.24450422) is recorded too, since its follow-up was missed.
 
 ## [1.4.0] - 2026-11-29
 

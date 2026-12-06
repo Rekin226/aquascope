@@ -1,8 +1,8 @@
 """Conceptual rainfall-runoff modelling.
 
 Implements the GR4J lumped conceptual model (Perrin, Michel & Andreassian,
-2003) — a 4-parameter daily rainfall-runoff model widely used in
-operational hydrology.
+2003), widely used in operational hydrology, and the five-parameter
+GR5J daily runoff simulator.
 
 GR4J simulates streamflow from precipitation and potential
 evapotranspiration (PET) alone, without requiring observed discharge as
@@ -28,6 +28,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from aquascope.models.cemaneige import CemaNeige
+
 logger = logging.getLogger(__name__)
 
 # Standard GR4J parameter bounds from the literature (Perrin et al. 2003;
@@ -38,6 +40,57 @@ GR4J_PARAM_BOUNDS: dict[str, tuple[float, float]] = {
     "X3": (1.0, 500.0),    # routing store capacity (mm)
     "X4": (0.5, 10.0),     # unit hydrograph time base (days)
 }
+
+
+def _symmetric_unit_hydrograph(x4: float) -> np.ndarray:
+    """Discrete ordinates of the symmetric daily unit hydrograph over 2*X4 days."""
+
+    def cumulative(t: int) -> float:
+        if t <= 0:
+            return 0.0
+        if t >= 2 * x4:
+            return 1.0
+        if t <= x4:
+            return 0.5 * (t / x4) ** 2.5
+        return 1.0 - 0.5 * (2 - t / x4) ** 2.5
+
+    n = math.ceil(2 * x4)
+    ordinates = np.array([cumulative(t) - cumulative(t - 1) for t in range(1, n + 1)])
+    ordinates = np.clip(ordinates, 0, None)
+    if ordinates.sum() > 0:
+        ordinates = ordinates / ordinates.sum()
+    return ordinates
+
+
+def _production_store(
+    p: np.ndarray, e: np.ndarray, x1: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute effective rainfall and the daily production-store trajectory."""
+    n = len(p)
+    s = 0.3 * x1
+    pr = np.empty(n)
+    s_trace = np.empty(n)
+    tanh = math.tanh
+    for t in range(n):
+        pt, et = p[t], e[t]
+        if pt >= et:
+            pn = pt - et
+            ratio = s / x1
+            tw = tanh(pn / x1)
+            ps = (x1 * (1 - ratio * ratio) * tw) / (1 + ratio * tw)
+            s += ps
+            perc_input = pn - ps
+        else:
+            en = et - pt
+            ratio = s / x1
+            tw = tanh(en / x1)
+            s -= (s * (2 - ratio) * tw) / (1 + (1 - ratio) * tw)
+            perc_input = 0.0
+        perc = s * (1 - (1 + (4.0 / 9.0 * s / x1) ** 4) ** -0.25)
+        s -= perc
+        pr[t] = perc + perc_input
+        s_trace[t] = s
+    return pr, s_trace
 
 
 @dataclass
@@ -115,30 +168,12 @@ class GR4J:
                 return 1.0
             return (t / x4) ** 2.5
 
-        def s_curve_2(t: float) -> float:
-            if t <= 0:
-                return 0.0
-            if t >= 2 * x4:
-                return 1.0
-            if t <= x4:
-                return 0.5 * (t / x4) ** 2.5
-            return 1.0 - 0.5 * (2 - t / x4) ** 2.5
-
         n1 = int(np.ceil(x4))
-        n2 = int(np.ceil(2 * x4))
-
         uh1 = np.array([s_curve_1(t) - s_curve_1(t - 1) for t in range(1, n1 + 1)])
-        uh2 = np.array([s_curve_2(t) - s_curve_2(t - 1) for t in range(1, n2 + 1)])
-
-        # Guard against tiny negative values from floating-point error at
-        # the boundary, and renormalize so each UH sums to 1.
         uh1 = np.clip(uh1, 0, None)
-        uh2 = np.clip(uh2, 0, None)
         if uh1.sum() > 0:
             uh1 = uh1 / uh1.sum()
-        if uh2.sum() > 0:
-            uh2 = uh2 / uh2.sum()
-        return uh1, uh2
+        return uh1, _symmetric_unit_hydrograph(x4)
 
     def simulate(
         self,
@@ -174,34 +209,9 @@ class GR4J:
         uh1, uh2 = self._unit_hydrographs()
 
         # Initial store levels at 30% capacity (airGR convention).
-        s = 0.3 * x1
         r = 0.3 * x3
 
-        # 1. Production store: a scalar loop in plain floats (no per-day numpy calls), giving the
-        #    effective rainfall Pr that feeds the routing. This is the only truly sequential part
-        #    besides the routing store, and math.tanh on floats is ~50x cheaper than np.tanh on scalars.
-        pr = np.empty(n)
-        s_trace = np.empty(n)
-        tanh = math.tanh
-        for t in range(n):
-            pt, et = p[t], e[t]
-            if pt >= et:
-                pn = pt - et
-                ratio = s / x1
-                tw = tanh(pn / x1)
-                ps = (x1 * (1 - ratio * ratio) * tw) / (1 + ratio * tw)
-                s += ps
-                perc_input = pn - ps
-            else:
-                en = et - pt
-                ratio = s / x1
-                tw = tanh(en / x1)
-                s -= (s * (2 - ratio) * tw) / (1 + (1 - ratio) * tw)
-                perc_input = 0.0
-            perc = s * (1 - (1 + (4.0 / 9.0 * s / x1) ** 4) ** -0.25)
-            s -= perc
-            pr[t] = perc + perc_input
-            s_trace[t] = s
+        pr, s_trace = _production_store(p, e, x1)
 
         # 2. Unit hydrographs: the two causal convolutions of Pr, vectorised (identical to the
         #    day-by-day buffer shift they replace: q9[t] = 0.9 * sum_k pr[t-k] uh1[k]).
@@ -254,6 +264,98 @@ class GR4J:
 
 
 @dataclass
+class GR5JResult:
+    """Daily GR5J flow (mm/day), stores (mm), and signed total exchange (mm/day).
+
+    `potential_exchange` is the unclipped exchange for one branch; `actual_exchange`
+    sums the exchange realized in both branches after truncating losses.
+    """
+
+    streamflow: pd.Series
+    production_store: pd.Series
+    routing_store: pd.Series
+    potential_exchange: pd.Series
+    actual_exchange: pd.Series
+    params: dict[str, float]
+
+
+class GR5J:
+    """Five-parameter daily GR model of Le Moine (2008) and Pushpalatha et al. (2011).
+
+    X1/X3 are the production/routing capacities (mm), X2 is the signed
+    groundwater exchange coefficient (mm/day), X4 is the hydrograph
+    half-length (days), and X5 is the dimensionless exchange threshold.
+    GR5J uses one shared symmetric hydrograph before the 90/10 flow split
+    and computes potential exchange as X2 * (R/X3 - X5).
+    See https://doi.org/10.1016/j.jhydrol.2011.09.034 for the model framework.
+    """
+
+    def __init__(self, x1: float, x2: float, x3: float, x4: float, x5: float):
+        self.x1, self.x2, self.x3, self.x4, self.x5 = map(float, (x1, x2, x3, x4, x5))
+        if not all(math.isfinite(v) for v in self.params.values()):
+            raise ValueError("GR5J parameters must be finite")
+        if min(self.x1, self.x3, self.x4) <= 0:
+            raise ValueError("GR5J X1, X3 and X4 must be positive")
+
+    @property
+    def params(self) -> dict[str, float]:
+        """Current parameter set as a dict."""
+        return {"X1": self.x1, "X2": self.x2, "X3": self.x3, "X4": self.x4, "X5": self.x5}
+
+    def simulate(self, precip: pd.Series, pet: pd.Series) -> GR5JResult:
+        """Simulate aligned daily precipitation and PET (both in mm/day).
+
+        Starts with production and routing stores at 30% and 50% of capacity,
+        respectively, and an empty hydrograph. No implicit warm-up or date
+        trimming is performed. Pass any spin-up forcing explicitly as a prefix.
+        """
+        idx = precip.index
+        if (
+            not isinstance(idx, pd.DatetimeIndex)
+            or not len(idx)
+            or not idx.equals(pet.index)
+            or idx.hasnans
+            or not idx.equals(pd.date_range(idx[0], periods=len(idx), freq="D"))
+        ):
+            raise ValueError("GR5J requires non-empty, aligned consecutive daily series")
+        p = precip.to_numpy(dtype=float, na_value=np.nan)
+        e = pet.to_numpy(dtype=float, na_value=np.nan)
+        if not (np.isfinite(p).all() and np.isfinite(e).all()) or (p < 0).any() or (e < 0).any():
+            raise ValueError("GR5J precipitation and PET must be finite and non-negative")
+
+        pr, storage = _production_store(p, e, self.x1)
+        routed = np.convolve(pr, _symmetric_unit_hydrograph(self.x4))[: len(pr)]
+        r = 0.5 * self.x3
+        q = np.empty(len(idx))
+        routing = np.empty(len(idx))
+        potential = np.empty(len(idx))
+        actual = np.empty(len(idx))
+        for t, runoff in enumerate(routed):
+            exchange = self.x2 * (r / self.x3 - self.x5)
+            routed_before = r + 0.9 * runoff
+            direct_before = 0.1 * runoff
+            # Neither branch can lose more water than is available.
+            routed_exchange = max(-routed_before, exchange)
+            direct_exchange = max(-direct_before, exchange)
+            r = routed_before + routed_exchange
+            out = r * (1 - (1 + (r / self.x3) ** 4) ** -0.25)
+            r -= out
+            q[t] = out + direct_before + direct_exchange
+            routing[t] = r
+            potential[t] = exchange
+            actual[t] = routed_exchange + direct_exchange
+
+        return GR5JResult(
+            streamflow=pd.Series(q, index=idx, name="streamflow"),
+            production_store=pd.Series(storage, index=idx, name="production_store"),
+            routing_store=pd.Series(routing, index=idx, name="routing_store"),
+            potential_exchange=pd.Series(potential, index=idx, name="potential_exchange"),
+            actual_exchange=pd.Series(actual, index=idx, name="actual_exchange"),
+            params=self.params,
+        )
+
+
+@dataclass
 class CalibrationResult:
     """Result of calibrating a GR4J model against observed discharge.
 
@@ -282,7 +384,7 @@ class CalibrationResult:
 
 
 def calibrate(
-    precip: pd.Series,
+    precip: pd.Series | CemaNeige,
     pet: pd.Series,
     observed: pd.Series,
     objective: str = "kge",
@@ -299,8 +401,9 @@ def calibrate(
 
     Parameters
     ----------
-    precip : pd.Series
-        Daily precipitation (mm/day).
+    precip : pd.Series or CemaNeige
+        Daily precipitation (mm/day), or prepared elevation-band forcing to fit
+        the two CemaNeige snow parameters CTG and Kf alongside X1-X4.
     pet : pd.Series
         Daily potential evapotranspiration (mm/day).
     observed : pd.Series
@@ -312,8 +415,9 @@ def calibrate(
         Initial days excluded from the objective calculation (but still
         simulated, to spin up store states).
     param_bounds : dict, optional
-        Override bounds for any of X1-X4; merged with
-        :data:`GR4J_PARAM_BOUNDS` defaults.
+        Override bounds for any of X1-X4 and, when using CemaNeige, CTG
+        (default 0–1) and Kf (default 0–10 mm per degree C per day).
+        Equal bounds hold a parameter fixed.
     seed : int, optional
         Random seed for reproducibility.
     maxiter : int
@@ -337,17 +441,34 @@ def calibrate(
     objective_fn = objective_fns[objective]
 
     bounds = dict(GR4J_PARAM_BOUNDS)
+    order = ["X1", "X2", "X3", "X4"]
+    if isinstance(precip, CemaNeige):
+        if not precip.index.equals(pet.index) or not precip.index.equals(observed.index):
+            raise ValueError("CemaNeige, PET and observed discharge must cover the same dates.")
+        if not np.isfinite(pet.to_numpy(dtype=float)).all() or (pet < 0).any():
+            raise ValueError("Daily PET must be finite and non-negative.")
+        if not 0 <= warmup_days < len(observed) or not np.isfinite(observed.iloc[warmup_days:]).any():
+            raise ValueError("CemaNeige calibration requires observations after the warm-up period.")
+        bounds.update({"CTG": (0.0, 1.0), "Kf": (0.0, 10.0)})
+        order.extend(["CTG", "Kf"])
     if param_bounds:
         bounds.update(param_bounds)
-    order = ["X1", "X2", "X3", "X4"]
+    if isinstance(precip, CemaNeige):
+        low, high = bounds["CTG"]
+        k_min, k_max = bounds["Kf"]
+        if not (0 <= low <= high <= 1 and 0 <= k_min <= k_max < np.inf):
+            raise ValueError("Calibration bounds must keep CTG in [0, 1] and Kf finite and non-negative.")
     bounds_list = [bounds[k] for k in order]
 
     obs_eval = observed.values[warmup_days:]
 
+    def simulate(x: np.ndarray) -> pd.Series:
+        model = GR4J(*(float(v) for v in x[:4]))
+        liquid = precip.simulate(ctg=float(x[4]), kf=float(x[5])).liquid if isinstance(precip, CemaNeige) else precip
+        return model.simulate(liquid, pet, warmup_days=warmup_days).streamflow
+
     def neg_objective(x: np.ndarray) -> float:
-        model = GR4J(x1=x[0], x2=x[1], x3=x[2], x4=x[3])
-        result = model.simulate(precip, pet, warmup_days=warmup_days)
-        sim_eval = result.streamflow.values[warmup_days:]
+        sim_eval = simulate(x).values[warmup_days:]
         score = objective_fn(obs_eval, sim_eval)
         if np.isnan(score):
             return 1e6  # heavily penalize degenerate parameter sets
@@ -363,15 +484,13 @@ def calibrate(
     )
 
     best_params = dict(zip(order, opt_result.x, strict=True))
-    best_model = GR4J(**{k.lower(): v for k, v in best_params.items()})
-    best_sim = best_model.simulate(precip, pet, warmup_days=warmup_days)
 
     return CalibrationResult(
         params=best_params,
         objective_value=float(-opt_result.fun),
         objective_name=objective,
         n_iterations=int(opt_result.nit),
-        simulated=best_sim.streamflow,
+        simulated=simulate(opt_result.x),
     )
 
 

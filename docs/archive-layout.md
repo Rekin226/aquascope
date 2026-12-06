@@ -50,11 +50,13 @@ published except `health/`, whose writer was merged on 2026-10-12 and publishes 
 | `forecasts/` (`issued/`, `status/`, `reaches.parquet`) | live | experimental |
 | `forecasts/warnings/` | live | experimental |
 | `feeds/` | live | experimental |
+| `verify/` | from the next `forecast-archive.yml` run (added in 1.3.0) | experimental |
 | `flowstatus/climatology/` | live | experimental |
 | `flowstatus/` (daily files) | live | experimental |
 | `scout/` | live | experimental |
 | `waterbalance/` | live | experimental |
 | `context/` | live | experimental |
+| `swot/geoglows-v2-sword-v17b/vpu=514/` | build available; publication requires the first opt-in `swot-crosswalk.yml` run | experimental |
 | `health/` | from the next scheduled runs | experimental |
 | `samples/` | from the first `mirror-samples.yml` run (added 2026-10-12) | experimental |
 
@@ -85,7 +87,7 @@ weekly (Mondays 03:17 UTC), with `aquascope harvest stations`.
 | `name` | string | station name as the agency gives it |
 | `latitude`, `longitude` | double | WGS84 degrees |
 | `variables` | list of string | what the station measures (`discharge`, `water_level`, `groundwater_level`, `precipitation`, ...) |
-| `period_start`, `period_end` | date | the record's span where the agency says it, else empty |
+| `period_start`, `period_end` | date | the record's span where the agency states it; an empty start takes the station's first mirrored observation from `obs/manifest.json`, else stays empty |
 | `url` | string | deep link to the agency's page |
 | `river`, `country`, `agency` | string | where known |
 | `license` | string | the source's licence identifier |
@@ -184,6 +186,23 @@ daily (14:23 UTC), with `python -m aquascope.archive.warnings`. Model output, no
 Licence: CC BY-NC-SA 4.0, because the return-period thresholds come from GEOGLOWS's retrospective return periods,
 which their metadata licenses that way. The forecast itself is CC BY 4.0.
 
+## `verify/`: the forecast scorecard (experimental)
+
+Written by `forecast-archive.yml`, daily, right after the issue and in the same commit as `forecasts/`
+(`aquascope.archive.verify`, #785). Every issue so far is scored against the gauge values in the status snapshots,
+so the files are rewritten whole each day. A run that cannot read an issued forecast file listed in the manifest
+or that reaches its time limit while reading (10 minutes) leaves the published scorecard in place. See
+[Forecast verification](forecast-verification.md).
+
+| File | What |
+| --- | --- |
+| `verify/forecast_skill.parquet` | one row per model, variant (`raw`, `corrected`), lead day and month (`YYYY-MM`, or `all`): `model`, `variant`, `lead_day`, `month`, `n_pairs`, `n_gauges`, `first_valid`, `last_valid`, `enough_pairs`, `median_abs_log10_error`, `factor`, `median_log10_error`, `crps_log10`, `n_crps`, `n_threshold`, `hits`, `misses`, `false_alarms`, `correct_negatives`, `hit_rate`, `false_alarm_ratio` |
+| `verify/summary.json` | `about`, `made`, `min_pairs`, `method`, `inputs`, `file`, `pairs` (per model and variant), `headline` (the 1-day lead), `by_lead` |
+| `verify/manifest.json` | `updated`, `files`, `n_rows`, `pairs`, `pairs_by_model`, `min_pairs`, `issues`, `snapshots`, `unread`, `complete`, `seconds`, `licence` |
+
+Licence: computed from GEOGLOWS v2 and GloFAS (Open-Meteo) output, both CC BY 4.0, against gauge data under each
+source's terms.
+
 ## `feeds/`: per-gauge Atom feeds (experimental)
 
 Written by `forecast-archive.yml`, daily, after `forecasts/` (`python -m aquascope.archive.feeds`).
@@ -215,7 +234,7 @@ Written by `flood-warnings.yml`, daily, after the Floods ahead issue (`python -m
 
 | File | What |
 | --- | --- |
-| `scout/latest.json` | `made`, `date`, `method`, `inputs`, `findings`, `picks`, `counts`, `sources`: the world's findings, each of one kind (`status`, `floods_ahead`, `floods_past`, `gauges_today`, `models_disagree`), with its place, numbers, reason and source |
+| `scout/latest.json` | `made`, `date`, `method`, `inputs`, `usual`, `findings`, `picks`, `counts`, `sources`: the world's findings, each of one kind (`status`, `floods_ahead`, `floods_past`, `gauges_today`, `models_disagree`), with its place, numbers, reason and source; `usual` is `[[lat, lon, usual flow in m³/s], ...]` per basin, so a live scan in the browser (no pyarrow) can leave near-dry areas out |
 | `scout/<YYYY-MM-DD>.json` | the same, kept by date (the last 60 days, then the first of each month; see [retention](archive.md#retention-of-the-daily-files)) |
 
 Licence: each finding names its layer, under that layer's licence.
@@ -294,6 +313,29 @@ Licence: CC BY 4.0. Zandsalimi, Zanko, *GNN4CF: Dataset for Boundary-Aware Graph
 Flood Forecasting*, HydroShare, resource
 [32aac3af553c4e1fbb997ec58d9de9b6](https://www.hydroshare.org/resource/32aac3af553c4e1fbb997ec58d9de9b6/).
 FloPy's Freyberg example, the MODFLOW sample, is not mirrored: the Explorer reads it from GitHub (public domain).
+
+## `swot/`: screened river crosswalk (experimental, pending first publication)
+
+Written manually by [`swot-crosswalk.yml`](https://github.com/Rekin226/aquascope/blob/main/.github/workflows/swot-crosswalk.yml).
+The workflow builds a review artifact by default; only an explicit publish run writes the Archive. There is
+no recurring refresh because the input versions and SHA256 hashes are pinned. The sole supported prefix is
+`swot/geoglows-v2-sword-v17b/vpu=514/` (New Zealand), with these files:
+
+| File | Columns / contract |
+| --- | --- |
+| `crosswalk.csv.gz` | one row per GEOGLOWS `river_id`: `strahler_order`, `geoglows_km2`, `status`, nullable `sword_id` |
+| `candidates.csv.gz` | nearby ordinary SWORD rivers: `river_id`, `sword_id`, `river_name`, `sword_km2`, dimensionless `area_ratio` (GEOGLOWS/SWORD), `near_points` (of five), `mean_distance_m`, `geometry_ok`, `area_ok` |
+| `manifest.json` | `schema_version=1`, `scope`, `method`, source versions and attribution in `sources`, `input_sha256`, file row counts/bytes/hashes in `files`, `summary` (coverage and station checks), `licence`, `caveat` |
+
+Only `status=matched` carries an assigned SWORD ID. `ambiguous`, `no_nearby_river`, `geometry_failed`,
+`area_missing` and `area_failed` preserve the rejection reason. The package reader
+`aquascope.archive.swot_crosswalk.lookup_swot_reach` returns `outside_coverage` for an absent GEOGLOWS ID
+and propagates download errors separately. SWORD IDs are for `SWOT_L2_HR_RiverSP_D`, not other product versions.
+
+The derived data are **CC BY-SA 4.0**: TDX-Hydro (NGA), modified by GEOGLOWS (CC BY-SA 4.0), combined with
+Altenau et al.'s SWORD v17b (CC BY 4.0, DOI [10.5281/zenodo.15299138](https://doi.org/10.5281/zenodo.15299138)).
+This is a candidate screen, not ground truth, human verification or a claim of SWOT observation availability.
+Source geometry is not republished. See the [method, source terms and limitations](guides/swot-crosswalk.md).
 
 ## Changing this page
 

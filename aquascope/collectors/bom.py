@@ -30,7 +30,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from aquascope.collectors.base import BaseCollector
+from aquascope.collectors.base import BaseCollector, CollectorError
 from aquascope.schemas.station import Station, in_bbox
 from aquascope.schemas.water_data import (
     DataSource,
@@ -125,6 +125,9 @@ class BOMCollector(BaseCollector):
                 cache_ttl_seconds=3600,
             )
         )
+        # Diagnostics from the most recent stations() call, separate from the
+        # existing list return value so callers can identify partial catalogs.
+        self.station_warnings: tuple[str, ...] = ()
 
     # ------------------------------------------------------------------ #
     # stations
@@ -164,8 +167,10 @@ class BOMCollector(BaseCollector):
         If every parameter-type request fails, raises a ``RuntimeError`` so
         the harvest and callers report the outage rather than recording an
         empty catalog. If a subset of requests fails, logs a summary warning
-        naming the lost parameter types and returns the partial catalog.
+        naming the lost parameter types, records it in ``station_warnings``,
+        and returns the partial catalog. The warnings are reset on each call.
         """
+        self.station_warnings = ()
         if variable and variable not in PARAMETER_VARIABLE_MAP.values():
             return []
 
@@ -231,14 +236,12 @@ class BOMCollector(BaseCollector):
                     f"BOM getStationList failed for all {len(parameter_types)} parameter type(s): "
                     f"{', '.join(failed_types)}"
                 ) from last_exc
-            logger.warning(
-                "BOM getStationList failed for %d of %d parameter type(s) (%s); "
-                "returning partial catalog of %d station(s)",
-                len(failed_types),
-                len(parameter_types),
-                ", ".join(failed_types),
-                len(grouped),
+            warning = (
+                f"BOM getStationList failed for {len(failed_types)} of {len(parameter_types)} "
+                f"parameter type(s) ({', '.join(failed_types)}); returning a partial catalog"
             )
+            self.station_warnings = (warning,)
+            logger.warning("%s", warning)
 
         if implausible_count:
             logger.warning(
@@ -323,8 +326,14 @@ class BOMCollector(BaseCollector):
         -------
         list[dict]
             Raw observation rows, each merged with station/timeseries
-            metadata. Returns an empty list if no matching time series is
-            found or the upstream API is unreachable.
+            metadata. Returns an empty list when the API answers with no
+            matching time series or no observations for the requested window.
+
+        Raises
+        ------
+        CollectorError
+            When either KiWIS request fails hard (an HTTP error status or a
+            transport failure), carrying the source, URL and last status.
         """
         if not station_id:
             raise ValueError("BOMCollector.fetch_raw requires a station_id.")
@@ -391,9 +400,13 @@ class BOMCollector(BaseCollector):
         }
         try:
             data = self.client.get_json(BOM_BASE, params=params)
-        except Exception:
-            logger.warning("BOM getTimeseriesList request failed for station %s", station_id, exc_info=True)
-            return None
+        except Exception as exc:
+            raise CollectorError(
+                f"BOM getTimeseriesList request failed for station {station_id}",
+                source=self.name,
+                url=BOM_BASE,
+                cause=exc,
+            ) from exc
 
         row = self._first_data_row(data)
         if row is None:
@@ -433,9 +446,13 @@ class BOMCollector(BaseCollector):
 
         try:
             data = self.client.get_json(BOM_BASE, params=params)
-        except Exception:
-            logger.warning("BOM getTimeseriesValues request failed for ts_id %s", ts_id, exc_info=True)
-            return {}, []
+        except Exception as exc:
+            raise CollectorError(
+                f"BOM getTimeseriesValues request failed for ts_id {ts_id}",
+                source=self.name,
+                url=BOM_BASE,
+                cause=exc,
+            ) from exc
 
         series = self._first_series(data)
         if series is None:

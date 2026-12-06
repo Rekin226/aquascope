@@ -174,8 +174,9 @@ def _build_well_metadata(rows: list[dict]) -> dict[str, dict]:
 
 class TaiwanWRAWaterLevelCollector(BaseCollector):
     """
-    Collect real-time water-level readings from WRA river stations.
-    Updated every 10 minutes at source.
+    Collect real-time water-level readings (即時水位資料) from WRA river stations.
+    Updated every 10 minutes at source. Released under Open Government
+    Data License 1.0 (OGDL-Taiwan-1.0; https://data.gov.tw/license).
     """
 
     name = "taiwan_wra_water_level"
@@ -227,7 +228,9 @@ class TaiwanWRAWaterLevelCollector(BaseCollector):
 
 class TaiwanWRAReservoirCollector(BaseCollector):
     """
-    Collect daily reservoir operation data from WRA.
+    Collect daily reservoir operation data (水庫每日營運狀況) from WRA.
+    Released under Open Government Data License 1.0 (OGDL-Taiwan-1.0;
+    https://data.gov.tw/license).
     """
 
     name = "taiwan_wra_reservoir"
@@ -282,11 +285,14 @@ class TaiwanWRAReservoirCollector(BaseCollector):
 
 
 class TaiwanWRAGroundwaterCollector(BaseCollector):
-    """Collect annual groundwater-level statistics from WRA.
+    """Collect annual groundwater-level statistics (地下水水位年度統計) from WRA.
 
-    Source: WRA annual-groundwater dataset (``GROUNDWATER_ANNUAL_DATASET``),
-    ~992 wells nationwide, one record per well per year (1992-present), with
-    annual average / maximum-daily / minimum-daily water levels.
+    Source: WRA annual groundwater statistics dataset (地下水水位年度統計,
+    ``GROUNDWATER_ANNUAL_DATASET``) and well-status dataset (地下水水位觀測井井況,
+    ``GROUNDWATER_WELL_METADATA_DATASET``), ~992 wells nationwide, one record
+    per well per year (1992-present), with annual average / maximum-daily /
+    minimum-daily water levels. Released under Open Government Data License 1.0
+    (OGDL-Taiwan-1.0; https://data.gov.tw/license).
 
     Parameters
     ----------

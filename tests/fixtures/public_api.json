@@ -89,7 +89,9 @@
   ],
   "aquascope.ai_engine.llm_transport": [
    "AnthropicChatClient",
+   "LLMConnectionError",
    "LLMHTTPError",
+   "OpenAISDKChatClient",
    "UrllibChatClient",
    "in_pyodide",
    "make_client"
@@ -160,6 +162,7 @@
    "infer_site_ids",
    "load_observations",
    "publish_folder",
+   "refresh_dataset_card",
    "write_dataset_card"
   ],
   "aquascope.archive.basins": [
@@ -258,6 +261,7 @@
    "BrazilANACollector",
    "CAMELSBRCollector",
    "CAMELSCLCollector",
+   "CanadaHydatCollector",
    "CollectorError",
    "ColoradoCDSSCollector",
    "CopernicusCollector",

@@ -3,7 +3,7 @@
 ## General
 
 ### What is AquaScope?
-AquaScope is an open-source water data aggregation toolkit with AI-powered research methodology recommendations. It collects water-quality and hydrology data from 37 global sources, normalises them into unified schemas, and uses an AI engine to recommend and auto-execute research methodologies.
+AquaScope is an open-source water data aggregation toolkit with AI-powered research methodology recommendations. It collects water-quality and hydrology data from 38 global sources, normalises them into unified schemas, and uses an AI engine to recommend and auto-execute research methodologies.
 
 ### Who is AquaScope for?
 - **Hydrologists** — flow analysis, flood forecasting, baseflow separation
@@ -41,7 +41,7 @@ pip install aquascope[all]
 - `forecast` — Prophet, PyTorch (for time-series forecasting)
 - `viz` — matplotlib, seaborn, folium (for visualisation)
 - `scientific` — xarray, netCDF4, h5py (for NetCDF/HDF5 export)
-- `copernicus` — cdsapi, cfgrib, xarray (for Copernicus data)
+- `copernicus` — cdsapi, cfgrib, xarray, netcdf4 (for GloFAS from the EWDS)
 - `llm` — openai (for LLM-enhanced recommendations)
 - `dev` — pytest, ruff, mypy (for development)
 - `all` — everything above

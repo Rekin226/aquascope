@@ -25,6 +25,11 @@ RELEASE_DOIS = {
     "0.25.0": "10.5281/zenodo.23219118",
     "0.26.0": "10.5281/zenodo.23246553",
     "0.27.0": "10.5281/zenodo.23301359",
+    "1.0.0": "10.5281/zenodo.23671741",
+    "1.1.0": "10.5281/zenodo.23718093",
+    "1.2.0": "10.5281/zenodo.24125206",
+    "1.3.0": "10.5281/zenodo.24450422",
+    "1.4.0": "10.5281/zenodo.24654147",
 }
 
 #: The report's sections in the order the Author writes them; anything else the Author adds goes after ``results``.

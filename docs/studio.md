@@ -28,6 +28,29 @@ the spend ceiling is $1 unless `--max-usd` says otherwise. For scripts, give eve
 on the line: `aquascope studio "PROBLEM" --at USGS-01013500 --yes` (or `--lat`/`--lon`). Without the `studio`
 extra the bundle holds only the Markdown and HTML report and the tables, and the CLI says so.
 
+In **Flood risk at a site**, choose **How a drawn reservoir reduces a flood peak**.
+After routing a flood through a drawn reservoir in the Explorer, choose **Study this reservoir flood**.
+The bundle includes hourly modelled inflow and outflow at the dam as a CSV and a hydrograph. Peak
+reduction and delay require both peaks to fall inside the simulation window. The calculation screens one
+event using an uncontrolled spillway and terrain-derived storage. It cannot estimate long-term supply yield.
+For CLI or MCP, supply a `reservoir_routing` intake object with the polygon ring of longitude/latitude
+pairs, `crest_m`, `top_m`, and `width_m`. Specify the flood with `duration_h` and either `peak_cms`
+or `return_period`, or pass a drawn `storm` with its polygon and rainfall in millimetres (`rain_mm`).
+
+For a flood-depth map, ask which ground floods and how deep at the selected point, for example:
+
+```bash
+aquascope studio "Map the inundation extent of the 100-year flood" --lat 38.94978 --lon -77.12764 --yes
+```
+
+The flood-risk playbook uses a GEOGLOWS reach and Terrarium terrain, not a flood-frequency fit at a gauge.
+For an explicit map scenario the CLI accepts a JSON object in `--intake 'flood_inundation={"river_id":230494421,"flow_cms":600}'`, and MCP accepts the same object
+under `studio_start(..., intake={"flood_inundation": ...})`. The bundle includes a float32 GeoTIFF (EPSG:3857); its depths are screening estimates,
+not surveyed flood levels at individual properties. The study also compares the run with JRC CEMS-GloFAS's
+modelled hazard depth for the nearest published return period (10, 20, 50, 75, 100, 200 or 500 years) and
+reports CSI, hit rate and false alarm ratio: both surfaces are models, so this is a consistency check, not
+validation.
+
 Beyond the design flow, the Studio plans three [advanced studies](advanced_studies.md): whether the flood is changing
 (`flood_change`), how the river changes with the climate by 2050 (`climate_change`) and what happens if the rain drops
 or it warms (`catchment_response`).
@@ -115,6 +138,11 @@ With a model, the model reads your replies into the same values; it cannot skip 
    `--style style.yaml` sets the organisation, project, names and logo. The raw record and
    the raw samples live in the workbook and the notebook; the documents say
    which sheet, and print the evidence tables only.
+   Each newly run step with a result records two fingerprints. `tool_result_sha256`
+   covers the original tool output for comparison with a replay. `sha256` covers the
+   JSON result saved in the workspace, including Studio's annotations and excluding
+   bulk series. Both use the first 16 hexadecimal characters of SHA-256. Older
+   workspaces may lack the original tool fingerprint.
 9. **Follow-up.** A question is answered from the workspace; a change (another
    return period, another statistic, another gauge, the donors) is planned,
    run and re-authored, reusing every step whose arguments and gates did not
@@ -277,10 +305,13 @@ with every change on record (`aquascope.studio.desk`).
   - the other fitted distributions,
   - the largest flood left out,
   - only the most recent 50 or 30 years,
+  - the years from a significant Pettitt change in the annual maxima onward, including the change year,
   - the excluded years put back.
 
-  It is computed from the stored annual maxima with the reported distribution, without a new fetch, and goes
-  in the report under the design flood.
+  The post-change row needs the full stored series of annual peaks and at least ten usable peaks from the
+  change onward. It uses the full-record estimator and return period, including the same L-moments fallback
+  when maximum likelihood is selected. The table is computed from the stored annual maxima without a new
+  fetch and appears in the report under the design flood.
 - **Review and sign-off.** Review comments are kept with their responses in an appendix. Signing as prepared,
   checked or approved fills the document control and moves the status from DRAFT to CHECKED to ISSUED.
 

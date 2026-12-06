@@ -373,13 +373,13 @@ def test_a_smoke_build_is_marked_and_never_published(archive, tmp_path, monkeypa
     out = tmp_path / "out"
     assert bulletin.main(["build", "--archive", str(archive), "--out", str(out), "--month", "2026-09",
                           "--smoke"]) == 0
-    assert json.loads((out / "bulletins" / "index.json").read_text())["latest"] == "2026-09"
+    assert json.loads((out / "bulletins" / "index.json").read_text(encoding="utf-8"))["latest"] == "2026-09"
     with pytest.raises(RuntimeError, match="smoke"):
         bulletin.publish(out)
     calls = []
 
     def fake_publish(folder, repo_id, **kw):
-        calls.append(sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file()))
+        calls.append(sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()))
         calls.append(kw)
         return "https://huggingface.co/commit/x"
 

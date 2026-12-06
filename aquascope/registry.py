@@ -641,6 +641,9 @@ SOURCES: dict[str, SourceMeta] = {
     ),
 }
 
+#: Keys of the sources shipped with Aquascope, frozen before any plugin is added.
+BUILTIN_SOURCE_KEYS: frozenset[str] = frozenset(SOURCES)
+
 #: Collector classes provided by installed plugins, keyed by source key (#55).
 _PLUGIN_COLLECTORS: dict[str, type] = {}  
 

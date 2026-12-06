@@ -7,6 +7,8 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Add a daily GR5J simulator and compare its discharge and state traces with an independent airGR reference (#311).
+
 - Add an opt-in SWOT water-level table to the Explorer River tab for the New Zealand pilot crosswalk,
   with observation dates and raw quality flags (#788).
 

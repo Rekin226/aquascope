@@ -31,6 +31,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from aquascope.discovery_plugin_collector import discover_collectors
 from aquascope.schemas.station import VARIABLES, Station
 
 logger = logging.getLogger(__name__)
@@ -640,6 +641,47 @@ SOURCES: dict[str, SourceMeta] = {
     ),
 }
 
+#: Collector classes provided by installed plugins, keyed by source key (#55).
+_PLUGIN_COLLECTORS: dict[str, type] = {}  # annuaire des plugins : nom de la source -> classe du collecteur
+
+
+def register_plugin_sources() -> None:  # ajoute les plugins installés dans SOURCES
+    """Register metadata and collector classes from installed third-party plugins."""
+
+    discovered = discover_collectors()  # {nom: {"collector": classe, "metadata": dict}} venant du membre 1
+
+    for key, plugin in discovered.items():  # un tour de boucle par plugin installé
+
+        # Prevent plugins from overriding built-in sources
+        if key in SOURCES:  # le nom est déjà pris par une source intégrée
+            logger.warning("Skipping plugin %r: a built-in source already uses this key", key)  # prévient
+            continue  # on ignore ce plugin
+
+        metadata = plugin.get("metadata")  # récupère la fiche du plugin
+
+        # Check that metadata is a dictionary
+        if not isinstance(metadata, dict):  # la fiche est absente ou n'est pas un dict
+            logger.warning("Skipping plugin %r: invalid metadata", key)  # prévient
+            continue  # on ignore ce plugin
+
+        try:  # la création du SourceMeta peut échouer si la fiche est incomplète
+            # Ensure the metadata key matches the entry-point name
+            metadata = dict(metadata)  # copie pour ne pas modifier la fiche du plugin
+            metadata["key"] = key  # force la clé = nom de l'entry point
+
+            SOURCES[key] = _s(**metadata)    # crée la fiche et l'ajoute dans l'annuaire
+            _PLUGIN_COLLECTORS[key] = plugin["collector"]  # garde la classe pour build_collector()
+
+        except (TypeError, ValueError):  # champ manquant/inconnu (TypeError) ou variable inconnue (ValueError)
+            logger.warning(
+                "Skipping plugin %r: invalid source metadata",  # message d'avertissement
+                key,  # nom du plugin refusé
+                exc_info=True,  # ajoute le détail de l'erreur dans le log
+            )
+
+
+register_plugin_sources()  # lance l'ajout dès que registry.py est chargé
+
 
 @dataclass(frozen=True)
 class ContextLayerMeta:
@@ -857,10 +899,15 @@ def build_collector(source_key: str, api_key: str | None = None, **ctor_kwargs):
         "colorado_cdss": lambda: c.ColoradoCDSSCollector(api_key=api_key),
         "canada_hydat": lambda: c.CanadaHydatCollector(),
     }
-    if source_key not in factories:
-        raise ValueError(f"Unknown source {source_key!r}. Available: {source_keys()}")
-    return factories[source_key]()
-
+    if source_key in factories:                               # 1) source intégrée : prioritaire
+        return factories[source_key]()                        # appelle la lambda qui crée le collecteur
+    if source_key in _PLUGIN_COLLECTORS:                      # 2) sinon, source venant d'un plugin
+        plugin_class = _PLUGIN_COLLECTORS[source_key]         # récupère la classe gardée à l'étape d'avant
+        kwargs = dict(ctor_kwargs)                            # copie des paramètres reçus
+        if api_key is not None:                               # une clé API a été donnée
+            kwargs["api_key"] = api_key                       # on la transmet au plugin
+        return plugin_class(**kwargs)                         # crée le collecteur du plugin
+    raise ValueError(f"Unknown source {source_key!r}. Available: {source_keys()}")  # 3) source inconnue
 
 @dataclass
 class StationCatalog:

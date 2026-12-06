@@ -642,45 +642,44 @@ SOURCES: dict[str, SourceMeta] = {
 }
 
 #: Collector classes provided by installed plugins, keyed by source key (#55).
-_PLUGIN_COLLECTORS: dict[str, type] = {}  # annuaire des plugins : nom de la source -> classe du collecteur
+_PLUGIN_COLLECTORS: dict[str, type] = {}  
 
 
-def register_plugin_sources() -> None:  # ajoute les plugins installés dans SOURCES
+def register_plugin_sources() -> None:  
     """Register metadata and collector classes from installed third-party plugins."""
 
-    discovered = discover_collectors()  # {nom: {"collector": classe, "metadata": dict}} venant du membre 1
+    discovered = discover_collectors()  
 
-    for key, plugin in discovered.items():  # un tour de boucle par plugin installé
+    for key, plugin in discovered.items():  
 
-        # Prevent plugins from overriding built-in sources
-        if key in SOURCES:  # le nom est déjà pris par une source intégrée
-            logger.warning("Skipping plugin %r: a built-in source already uses this key", key)  # prévient
-            continue  # on ignore ce plugin
+        
+        if key in SOURCES:  
+            logger.warning("Skipping plugin %r: a built-in source already uses this key", key)  
+            continue  
 
-        metadata = plugin.get("metadata")  # récupère la fiche du plugin
+        metadata = plugin.get("metadata")  
 
         # Check that metadata is a dictionary
-        if not isinstance(metadata, dict):  # la fiche est absente ou n'est pas un dict
-            logger.warning("Skipping plugin %r: invalid metadata", key)  # prévient
-            continue  # on ignore ce plugin
+        if not isinstance(metadata, dict):  
+            logger.warning("Skipping plugin %r: invalid metadata", key)  
+            continue  
 
-        try:  # la création du SourceMeta peut échouer si la fiche est incomplète
-            # Ensure the metadata key matches the entry-point name
-            metadata = dict(metadata)  # copie pour ne pas modifier la fiche du plugin
-            metadata["key"] = key  # force la clé = nom de l'entry point
+        try:  
+            metadata = dict(metadata)  
+            metadata["key"] = key  
 
-            SOURCES[key] = _s(**metadata)    # crée la fiche et l'ajoute dans l'annuaire
-            _PLUGIN_COLLECTORS[key] = plugin["collector"]  # garde la classe pour build_collector()
+            SOURCES[key] = _s(**metadata)    
+            _PLUGIN_COLLECTORS[key] = plugin["collector"]  
 
-        except (TypeError, ValueError):  # champ manquant/inconnu (TypeError) ou variable inconnue (ValueError)
+        except (TypeError, ValueError):  
             logger.warning(
-                "Skipping plugin %r: invalid source metadata",  # message d'avertissement
-                key,  # nom du plugin refusé
-                exc_info=True,  # ajoute le détail de l'erreur dans le log
+                "Skipping plugin %r: invalid source metadata",  
+                key,  
+                exc_info=True,  
             )
 
 
-register_plugin_sources()  # lance l'ajout dès que registry.py est chargé
+register_plugin_sources()  
 
 
 @dataclass(frozen=True)
@@ -899,15 +898,15 @@ def build_collector(source_key: str, api_key: str | None = None, **ctor_kwargs):
         "colorado_cdss": lambda: c.ColoradoCDSSCollector(api_key=api_key),
         "canada_hydat": lambda: c.CanadaHydatCollector(),
     }
-    if source_key in factories:                               # 1) source intégrée : prioritaire
-        return factories[source_key]()                        # appelle la lambda qui crée le collecteur
-    if source_key in _PLUGIN_COLLECTORS:                      # 2) sinon, source venant d'un plugin
-        plugin_class = _PLUGIN_COLLECTORS[source_key]         # récupère la classe gardée à l'étape d'avant
-        kwargs = dict(ctor_kwargs)                            # copie des paramètres reçus
-        if api_key is not None:                               # une clé API a été donnée
-            kwargs["api_key"] = api_key                       # on la transmet au plugin
-        return plugin_class(**kwargs)                         # crée le collecteur du plugin
-    raise ValueError(f"Unknown source {source_key!r}. Available: {source_keys()}")  # 3) source inconnue
+    if source_key in factories:                               
+        return factories[source_key]()                        
+    if source_key in _PLUGIN_COLLECTORS:                      
+        plugin_class = _PLUGIN_COLLECTORS[source_key]         
+        kwargs = dict(ctor_kwargs)                            
+        if api_key is not None:                               
+            kwargs["api_key"] = api_key                       
+        return plugin_class(**kwargs)                         
+    raise ValueError(f"Unknown source {source_key!r}. Available: {source_keys()}")  
 
 @dataclass
 class StationCatalog:

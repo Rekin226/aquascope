@@ -1953,6 +1953,20 @@ json.dumps(swot_observations(**_a), allow_nan=False)
   post("result", { id, result: JSON.parse(out) });
 }
 
+// Archive package initialization requires pandas, so lookup uses the full worker.
+async function swotReach({ id, river_id }) {
+  const code = (k) => `
+import json
+from js import __aqCall
+from aquascope.archive.swot_crosswalk import lookup_swot_reach
+_a = json.loads(__aqCall(${k}, "args"))
+_r = lookup_swot_reach(_a["river_id"])
+json.dumps({"status": _r["status"], "sword_id": _r["sword_id"]}, allow_nan=False)
+`;
+  const out = await runPy({ args: JSON.stringify({ river_id }) }, code);
+  post("result", { id, result: JSON.parse(out) });
+}
+
 self.onmessage = async (e) => {
   const m = e.data;
   try {
@@ -1963,6 +1977,7 @@ self.onmessage = async (e) => {
     if (m.type === "anywhere") return await anywhere(m);
     if (m.type === "river") return await river(m);
     if (m.type === "hydrocron") return await hydrocron(m);
+    if (m.type === "swot_reach") return await swotReach(m);
     if (m.type === "evidence") return await evidence(m);
     if (m.type === "now") return await nowNext(m);
     if (m.type === "assess") return await assess(m);

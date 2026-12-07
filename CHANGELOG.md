@@ -9,6 +9,8 @@ All notable changes to AquaScope are documented here.
 
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
 
+- **A regression test for the weekly harvest's two silent failures** (#449, after #603). `tests/test_ci/test_harvest_publish.py` reads `harvest.yml` and fails when a step before the publish loses `continue-on-error` (a timeout would again skip the publish, as on 2026-09-21), or when "Fail when a scheduled run published nothing" stops running on `always()`, stops being limited to scheduled runs with a token, stops treating a skipped publish as not published, or no longer exits 1.
+
 ## [1.5.0] - 2026-12-06
 
 Satellite water levels and a second rainfall-runoff model. A daily GR5J simulator joins GR4J and is checked

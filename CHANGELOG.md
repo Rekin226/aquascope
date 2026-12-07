@@ -7,6 +7,7 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
 - New `WaterQualityAnnualSummary` schema for sources that publish only yearly mean/min/max per station and parameter
   (first user: Brazil ANA RNQA, #346). It is kept apart from `WaterQualitySample`, so the WHO screen and WQI code never
   read an annual mean as a single reading.

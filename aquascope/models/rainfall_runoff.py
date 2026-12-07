@@ -1,8 +1,8 @@
 """Conceptual rainfall-runoff modelling.
 
 Implements the GR4J lumped conceptual model (Perrin, Michel & Andreassian,
-2003), widely used in operational hydrology, and the five-parameter
-GR5J daily runoff simulator.
+2003), widely used in operational hydrology, and the five- and six-parameter
+GR5J/GR6J daily runoff simulators.
 
 GR4J simulates streamflow from precipitation and potential
 evapotranspiration (PET) alone, without requiring observed discharge as
@@ -349,6 +349,150 @@ class GR5J:
             streamflow=pd.Series(q, index=idx, name="streamflow"),
             production_store=pd.Series(storage, index=idx, name="production_store"),
             routing_store=pd.Series(routing, index=idx, name="routing_store"),
+            potential_exchange=pd.Series(potential, index=idx, name="potential_exchange"),
+            actual_exchange=pd.Series(actual, index=idx, name="actual_exchange"),
+            params=self.params,
+        )
+
+
+@dataclass
+class GR6JResult:
+    """Daily GR6J flow, store levels, and signed groundwater exchange.
+
+    Flow and exchange are in mm/day; all three stores are in mm. The
+    exponential store can be negative. ``potential_exchange`` is the
+    exchange applied to each branch before limiting losses in the routing
+    and direct branches. ``actual_exchange`` sums those two realized
+    exchanges and the unrestricted exponential-store exchange.
+    """
+
+    streamflow: pd.Series
+    production_store: pd.Series
+    routing_store: pd.Series
+    exponential_store: pd.Series
+    potential_exchange: pd.Series
+    actual_exchange: pd.Series
+    params: dict[str, float]
+
+
+class GR6J:
+    """Six-parameter daily GR model with an exponential routing store.
+
+    Parameters
+    ----------
+    x1 : float
+        Production store capacity (mm), positive.
+    x2 : float
+        Signed groundwater exchange coefficient (mm/day).
+    x3 : float
+        Nonlinear routing store capacity (mm), positive.
+    x4 : float
+        Unit hydrograph time constant (days), positive.
+    x5 : float
+        Dimensionless groundwater exchange threshold.
+    x6 : float
+        Exponential store depletion coefficient (mm), positive.
+
+    Notes
+    -----
+    The production store and the two unit hydrographs follow GR4J. Of the
+    UH1 outflow (90% of effective rainfall), 60% feeds the nonlinear store
+    and 40% feeds the exponential store. UH2 carries the remaining 10% to
+    the direct branch. Potential exchange is X2 * (R/X3 - X5), evaluated
+    before the day's routing-store inflow. Numerical exponential-store
+    branches follow the airGR 1.7.9 reference implementation.
+
+    References
+    ----------
+    Pushpalatha et al. (2011), A downward structural sensitivity analysis
+    of hydrological models to improve low-flow simulation.
+    https://doi.org/10.1016/j.jhydrol.2011.09.034
+    """
+
+    def __init__(self, x1: float, x2: float, x3: float, x4: float, x5: float, x6: float):
+        self.x1, self.x2, self.x3, self.x4, self.x5, self.x6 = map(float, (x1, x2, x3, x4, x5, x6))
+        if not all(math.isfinite(v) for v in self.params.values()):
+            raise ValueError("GR6J parameters must be finite")
+        if min(self.x1, self.x3, self.x4, self.x6) <= 0:
+            raise ValueError("GR6J X1, X3, X4 and X6 must be positive")
+
+    @property
+    def params(self) -> dict[str, float]:
+        """Current parameter set as a dict."""
+        return {
+            "X1": self.x1,
+            "X2": self.x2,
+            "X3": self.x3,
+            "X4": self.x4,
+            "X5": self.x5,
+            "X6": self.x6,
+        }
+
+    def simulate(self, precip: pd.Series, pet: pd.Series) -> GR6JResult:
+        """Simulate non-empty, aligned consecutive daily forcing in mm/day.
+
+        Precipitation and PET must have matching DatetimeIndexes and finite,
+        non-negative values. Each call starts with production/routing stores
+        at 30%/50% of capacity, an exponential store of zero, and empty unit
+        hydrographs. Include spin-up forcing explicitly; all supplied days
+        are returned without trimming. Calibration is a separate task.
+        """
+        idx = precip.index
+        if (
+            not isinstance(idx, pd.DatetimeIndex)
+            or not len(idx)
+            or not idx.equals(pet.index)
+            or idx.hasnans
+            or not idx.equals(pd.date_range(idx[0], periods=len(idx), freq="D"))
+        ):
+            raise ValueError("GR6J requires non-empty, aligned consecutive daily series")
+        p = precip.to_numpy(dtype=float, na_value=np.nan)
+        e = pet.to_numpy(dtype=float, na_value=np.nan)
+        if not (np.isfinite(p).all() and np.isfinite(e).all()) or (p < 0).any() or (e < 0).any():
+            raise ValueError("GR6J precipitation and PET must be finite and non-negative")
+
+        pr, storage = _production_store(p, e, self.x1)
+        uh1, uh2 = GR4J(x4=self.x4)._unit_hydrographs()
+        q9 = 0.9 * np.convolve(pr, uh1)[: len(pr)]
+        q1 = 0.1 * np.convolve(pr, uh2)[: len(pr)]
+        r = 0.5 * self.x3
+        exponential = 0.0
+        q = np.empty(len(idx))
+        routing = np.empty(len(idx))
+        exponential_trace = np.empty(len(idx))
+        potential = np.empty(len(idx))
+        actual = np.empty(len(idx))
+        for t in range(len(idx)):
+            exchange = self.x2 * (r / self.x3 - self.x5)
+            routed_before = r + 0.6 * q9[t]
+            routed_exchange = max(-routed_before, exchange)
+            direct_exchange = max(-q1[t], exchange)
+            r = routed_before + routed_exchange
+            routed_out = r * (1 - (1 + (r / self.x3) ** 4) ** -0.25)
+            r -= routed_out
+
+            # Negative storage is part of GR6J's exponential recession.
+            exponential += 0.4 * q9[t] + exchange
+            ratio = max(-33.0, min(33.0, exponential / self.x6))
+            if ratio > 7.0:
+                exponential_out = exponential + self.x6 / math.exp(ratio)
+            elif ratio < -7.0:
+                exponential_out = self.x6 * math.exp(ratio)
+            else:
+                exponential_out = self.x6 * math.log1p(math.exp(ratio))
+            exponential -= exponential_out
+
+            q[t] = max(0.0, routed_out + q1[t] + direct_exchange + exponential_out)
+            routing[t] = r
+            exponential_trace[t] = exponential
+            potential[t] = exchange
+            actual[t] = routed_exchange + direct_exchange + exchange
+
+        return GR6JResult(
+            streamflow=pd.Series(q, index=idx, name="streamflow"),
+            production_store=pd.Series(storage, index=idx, name="production_store"),
+            routing_store=pd.Series(routing, index=idx, name="routing_store"),
+            exponential_store=pd.Series(exponential_trace, index=idx, name="exponential_store"),
             potential_exchange=pd.Series(potential, index=idx, name="potential_exchange"),
             actual_exchange=pd.Series(actual, index=idx, name="actual_exchange"),
             params=self.params,

@@ -44,12 +44,15 @@ def nse(observed: np.ndarray, simulated: np.ndarray) -> float:
     NSE = 1 - sum((obs - sim)^2) / sum((obs - mean(obs))^2)
 
     Ranges from -inf to 1; NSE = 1 is a perfect fit, NSE = 0 means the
-    model is no better than the observed mean as a predictor.
+    model is no better than the observed mean as a predictor. Constant
+    observations have undefined efficiency and return NaN.
 
     Reference: Nash & Sutcliffe (1970).
     """
     obs, sim = _paired_finite(observed, simulated)
-    if len(obs) == 0:
+    # A mean can differ from a repeated non-binary value, manufacturing
+    # nonzero variance; identify exact constants before computing it.
+    if len(obs) == 0 or (obs == obs[0]).all():
         return float("nan")
     ss_res = np.sum((obs - sim) ** 2)
     ss_tot = np.sum((obs - obs.mean()) ** 2)
@@ -80,18 +83,19 @@ def kge(observed: np.ndarray, simulated: np.ndarray) -> float:
 
     where r is the Pearson correlation, alpha = std(sim)/std(obs) is the
     variability ratio, and beta = mean(sim)/mean(obs) is the bias ratio.
-    Ranges from -inf to 1; KGE = 1 is a perfect fit.
+    Ranges from -inf to 1; KGE = 1 is a perfect fit. Correlation is undefined
+    when either paired series is constant, in which case the result is NaN.
 
     Reference: Gupta et al. (2009).
     """
     obs, sim = _paired_finite(observed, simulated)
-    if len(obs) < 2:
+    if len(obs) < 2 or (obs == obs[0]).all() or (sim == sim[0]).all():
         return float("nan")
 
     obs_std, sim_std = obs.std(), sim.std()
     obs_mean, sim_mean = obs.mean(), sim.mean()
 
-    if obs_std == 0 or obs_mean == 0:
+    if obs_std == 0 or sim_std == 0 or obs_mean == 0:
         return float("nan")
 
     r = float(np.corrcoef(obs, sim)[0, 1])

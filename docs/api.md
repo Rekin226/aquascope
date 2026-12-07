@@ -125,9 +125,16 @@ fitted_model = GR6J(**{name.lower(): value for name, value in fit.params.items()
 Supply forcing that includes both spin-up and evaluation days. Spin-up days are
 simulated and returned but excluded from the objective; the input must leave
 evaluation days after the chosen spin-up. Missing observations are
-excluded in pairs by the metric; GR5J/GR6J also accept pandas nullable values. Forcing must
-remain finite, non-negative and consecutive. New-model calibration rejects an
-undefined objective, such as NSE on a constant evaluation record.
+excluded in pairs by the metric, including pandas nullable observations. Forcing
+for GR5J/GR6J must remain finite, non-negative and consecutive.
+
+Calibration requires an integer warm-up that leaves at least two finite
+observations and a defined objective. Constant observations have undefined NSE
+or KGE; a log-NSE domain can also become constant after adding epsilon and
+taking logarithms. `calibrate()` and the existing GR4J degree-day
+`calibrate_snow()` raise `ValueError` for these domains, and when the fitted
+simulation has no finite score. Ordinary GR4J searches retain their existing
+parameter bounds and optimizer settings.
 
 GR5J/GR6J use the default search domain from
 [airGR 1.7.9 CreateCalibOptions](https://github.com/cran/airGR/blob/1.7.9/R/CreateCalibOptions.R#L95-L98),

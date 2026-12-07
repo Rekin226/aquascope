@@ -36,7 +36,7 @@ jupyter notebook 09_groundwater_recharge.ipynb
 
 Download `09_groundwater_recharge.ipynb` into the working directory before starting Jupyter, then select **Restart & Run All**. When working from the source checkout, install that version of AquaScope to match the tutorial. Colab/Binder may require additional dependency installation and configuration; unchanged execution on those services has **not** been verified.
 
-The notebook now generates `well_level.csv` automatically and runs matching CLI analyses for WTF recharge and Theis. The CLI must come from the corrected development checkout; the published package may not yet include this fix. The notebook explicitly supplies `Sy = 0.1` and `Q = 2000` instead of relying on different CLI defaults. Regression tests have been added but still need to run against the full repository.
+The notebook now generates `well_level.csv` automatically and runs matching CLI analyses for WTF recharge and Theis. The CLI must come from the corrected development checkout; the published package may not yet include this fix. The notebook explicitly supplies `Sy = 0.1` and `Q = 2000` instead of relying on different CLI defaults.
 
 ## Verified numerical results and limitations
 

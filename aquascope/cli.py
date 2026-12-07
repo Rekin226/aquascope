@@ -4722,7 +4722,6 @@ def cmd_groundwater(args: argparse.Namespace) -> None:
               file=sys.stderr)
         sys.exit(2)
     import numpy as np
-    import pandas as pd
 
     analysis = args.analysis
 

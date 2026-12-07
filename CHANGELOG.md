@@ -7,6 +7,13 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+### Added
+- **Groundwater recharge tutorial**: add a reproducible notebook demonstrating GRACE water-storage anomalies, water-table fluctuation recharge estimation, aquifer hydraulics using the Theis model, and groundwater trends.
+
+### Fixed
+- **Groundwater CLI date parsing**: correctly read dated well-level CSV files for groundwater analyses, with regression tests covering the fix.
+
+
 ## [1.5.0] - 2026-12-06
 
 Satellite water levels and a second rainfall-runoff model. A daily GR5J simulator joins GR4J and is checked

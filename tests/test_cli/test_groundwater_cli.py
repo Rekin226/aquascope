@@ -69,6 +69,7 @@ def test_groundwater_recharge_cli_uses_csv_dates_and_specific_yield(
     """Regression: use real CSV dates rather than nanosecond RangeIndex dates."""
     import numpy as np
     import pandas as pd
+
     from aquascope.groundwater.recharge import water_table_fluctuation
 
     dates = pd.date_range("2018-01-01", "2022-12-31", freq="D")

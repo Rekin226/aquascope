@@ -7,6 +7,8 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Run offline GR4J/GR5J/GR6J simulation or calibration from daily tables through Workbench, MCP and the hydro CLI.
+
 - Calibrate GR5J/GR6J, including CemaNeige forcing, with model-specific transformed search ranges while retaining GR4J as the default (#311).
 - Keep constant hydrological scoring domains undefined and reject invalid calibration objectives before returning fitted parameters.
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).

@@ -532,7 +532,9 @@ def _tool_specs() -> list[ToolSpec]:
             "wqi (CCME WQI 1.0 against WHO drinking-water, FAO 29 irrigation or CCME aquatic-life guidelines, "
             "plus the NSF WQI; params use, variant), iwqi (FAO 29 irrigation suitability), flow_duration, "
             "baseflow, recession, flood_frequency, signatures, return_periods, spei (precipitation with a "
-            "pet_column or temperature_column + latitude), sgi_drought, recharge, aquifer_drawdown. params "
+            "pet_column or temperature_column + latitude), sgi_drought, recharge, aquifer_drawdown, "
+            "rainfall_runoff (daily precip/PET and optional observed runoff in mm/day; hydro_model gr4j/gr5j/gr6j; "
+            "physical params or calibrate=True and observed_column; no snow preprocessing). params "
             "carries the analysis's own options.",
             {"type": "object", "properties": {"csv": {"type": "string"}, "analysis": {"type": "string"},
                                               "params": {"type": "object"}},

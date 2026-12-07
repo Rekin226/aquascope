@@ -46,6 +46,7 @@ __all__ = [
     "pick_column",
     "profile",
     "quality",
+    "rainfall_runoff",
     "recession",
     "recharge",
     "reference_et",
@@ -584,6 +585,122 @@ def iwqi(df: pd.DataFrame, *, statistic: str = "median") -> dict[str, Any]:
 # ── hydrology ───────────────────────────────────────────────────────────────
 
 
+def rainfall_runoff(
+    df: pd.DataFrame, *, hydro_model: str = "gr4j", params: dict[str, float] | None = None,
+    calibrate: bool = False, precip_column: str = "precip", pet_column: str = "pet",
+    observed_column: str | None = None, date_column: str | None = None,
+    objective: str = "kge", warmup_days: int = 0,
+    param_bounds: dict[str, tuple[float, float]] | None = None,
+    seed: int | None = 42, maxiter: int = 100,
+) -> dict[str, Any]:
+    """Simulate or calibrate GR4J/GR5J/GR6J on a user's consecutive daily table.
+
+    Precipitation, PET and any observed runoff must be in mm/day. Supply all
+    physical X parameters for simulation, or calibrate=True and an observed
+    column for fitting. Dates come from date_column, a recognized date column,
+    or a DatetimeIndex. No dates or forcing values are dropped or filled.
+    Spin-up days remain in the output and are excluded only from scoring.
+    This table interface does not apply snow accumulation or melt; supply
+    liquid precipitation appropriate for the selected rainfall-runoff model.
+    """
+    from aquascope.analysis import metrics
+    from aquascope.models.rainfall_runoff import GR_MODEL_CLASSES, GR_MODEL_PARAM_BOUNDS
+    from aquascope.models.rainfall_runoff import calibrate as fit_model
+
+    if hydro_model not in GR_MODEL_CLASSES:
+        raise ValueError(f"Unknown hydro_model {hydro_model!r}; choose from {list(GR_MODEL_CLASSES)}")
+    required = set(GR_MODEL_PARAM_BOUNDS[hydro_model])
+    if params is not None and not isinstance(params, dict):
+        raise ValueError("params must be an object of physical X parameter values.")
+    if param_bounds is not None and not isinstance(param_bounds, dict):
+        raise ValueError("param_bounds must be an object of physical parameter bounds.")
+    if param_bounds is not None and (unknown := set(param_bounds) - required):
+        raise ValueError(f"Unknown calibration bounds for {hydro_model}: {sorted(unknown)}")
+    if not isinstance(calibrate, bool):
+        raise ValueError("calibrate must be a boolean.")
+    if calibrate and params is not None:
+        raise ValueError("Choose either supplied params or calibrate=True, not both.")
+    for column in (precip_column, pet_column, observed_column, date_column):
+        if column is not None and column not in df.columns:
+            raise ValueError(f"Column {column!r} is missing from the daily table.")
+    selected_date = date_column or _first_match(list(df.columns), _DATETIME_CANDIDATES)
+    if selected_date is not None:
+        idx = pd.DatetimeIndex(pd.to_datetime(df[selected_date], errors="raise"))
+    elif isinstance(df.index, pd.DatetimeIndex):
+        idx = df.index
+    else:
+        raise ValueError("Rainfall-runoff modelling requires a date column or DatetimeIndex.")
+    if (not len(idx) or idx.hasnans
+            or not idx.equals(pd.date_range(idx[0], periods=len(idx), freq="D"))):
+        raise ValueError("Rainfall-runoff modelling requires consecutive daily dates without gaps or duplicates.")
+    if (isinstance(warmup_days, (bool, np.bool_))
+            or not isinstance(warmup_days, (int, np.integer)) or not 0 <= warmup_days < len(idx)):
+        raise ValueError("warmup_days must leave at least one day for evaluation.")
+
+    def series(column: str) -> pd.Series:
+        return pd.Series(df[column].to_numpy(dtype=float, na_value=np.nan), index=idx, name=column)
+
+    precip, pet = series(precip_column), series(pet_column)
+    for forcing in (precip, pet):
+        if not np.isfinite(forcing).all() or (forcing < 0).any():
+            raise ValueError("Daily precipitation and PET must be finite and non-negative.")
+    observed = series(observed_column) if observed_column is not None else None
+    if observed is not None and (observed[np.isfinite(observed)] < 0).any():
+        raise ValueError("Observed runoff must be non-negative where available.")
+    calibration = None
+    if calibrate:
+        if observed is None:
+            raise ValueError("Calibration requires observed_column with runoff in mm/day.")
+        if not np.isfinite(observed.iloc[warmup_days:]).any():
+            raise ValueError("Calibration requires finite observations after warm-up.")
+        fitted = fit_model(
+            precip, pet, observed, model=hydro_model, objective=objective,
+            warmup_days=warmup_days, param_bounds=param_bounds, seed=seed, maxiter=maxiter,
+        )
+        physical = fitted.params
+        calibration = {
+            "objective": fitted.objective_name, "score": fitted.objective_value,
+            "n_iterations": fitted.n_iterations,
+        }
+    else:
+        if params is None:
+            raise ValueError("Supply physical X parameters or choose calibrate=True with observed_column.")
+        physical = {str(key).upper(): float(value) for key, value in params.items()}
+    if set(physical) != required:
+        raise ValueError(f"{hydro_model} requires exactly these parameters: {sorted(required)}")
+    if not all(math.isfinite(value) for value in physical.values()):
+        raise ValueError("Rainfall-runoff parameters must be finite.")
+    if any(physical[key] <= 0 for key in required & {"X1", "X3", "X4", "X6"}):
+        raise ValueError("Rainfall-runoff store capacities and hydrograph time must be positive.")
+    model = GR_MODEL_CLASSES[hydro_model](**{key.lower(): value for key, value in physical.items()})
+    result = model.simulate(precip, pet)
+    trajectory: dict[str, Any] = {"index": idx.tolist()}
+    for attribute in ("streamflow", "production_store", "routing_store", "exponential_store",
+                      "potential_exchange", "actual_exchange"):
+        if hasattr(result, attribute):
+            trajectory[attribute] = getattr(result, attribute).to_numpy()
+    skill = None
+    if observed is not None:
+        obs, sim = observed.iloc[warmup_days:], result.streamflow.iloc[warmup_days:]
+        skill = {name: getattr(metrics, name)(obs.to_numpy(), sim.to_numpy()) for name in ("nse", "kge", "log_nse")}
+    citation = (
+        "Perrin et al. (2003), doi:10.1016/S0022-1694(03)00225-7"
+        if hydro_model == "gr4j" else "Pushpalatha et al. (2011), doi:10.1016/j.jhydrol.2011.09.034"
+    )
+    payload = {
+        "analysis": "rainfall_runoff", "hydro_model": hydro_model,
+        "mode": "calibrate" if calibrate else "simulate", "params": result.params,
+        "n_days": len(idx), "warmup_days": warmup_days,
+        "units": {"streamflow": "mm/day", "stores": "mm", "exchange": "mm/day"},
+        "series": trajectory, "calibration": calibration, "skill": skill,
+        "methods": [{"name": f"{hydro_model.upper()} daily rainfall-runoff model",
+                     "text": "Daily lumped rainfall-runoff simulation; supplied parameters or a fit to the "
+                             "table's observed runoff. Fitting skill is not independent validation.",
+                     "citation": citation}],
+    }
+    return {key: jsonable(value) for key, value in payload.items()}
+
+
 def flow_duration(df: pd.DataFrame, column: str | None = None, *,
     percentiles: list[float] | None = None) -> dict[str, Any]:
     """Flow-duration curve and its percentiles."""
@@ -1087,6 +1204,9 @@ TOOLS: dict[str, dict[str, Any]] = {
     "iwqi": {"func": iwqi, "needs": "frame",
         "summary": "Irrigation suitability (FAO 29): SAR, sodium percentage, RSC and the degree of restriction."},
     "flow_duration": {"func": flow_duration, "needs": "frame", "summary": "Flow-duration curve and percentiles."},
+    "rainfall_runoff": {"func": rainfall_runoff, "needs": "frame",
+        "summary": "Offline daily GR4J/GR5J/GR6J simulation from physical params or calibration against observed "
+                   "runoff; precipitation, PET and runoff in mm/day. Select hydro_model and date/forcing columns."},
     "baseflow": {"func": baseflow, "needs": "frame", "summary": "Baseflow separation and the baseflow index."},
     "recession": {"func": recession, "needs": "frame", "summary": "Recession segments and constant."},
     "flood_frequency": {"func": flood_frequency, "needs": "frame", "summary": "GEV flood frequency on annual maxima."},

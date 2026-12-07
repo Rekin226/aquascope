@@ -4421,6 +4421,23 @@ def cmd_hydro(args: argparse.Namespace) -> None:
     """Run hydrological analysis."""
     import pandas as pd
 
+    if args.analysis == "rainfall-runoff":
+        from aquascope import workbench
+
+        result = workbench.run(
+            "rainfall_runoff", _load_dataframe(args.file), hydro_model=args.hydro_model,
+            params=args.params, calibrate=args.calibrate, date_column=args.date_column,
+            precip_column=args.precip_column, pet_column=args.pet_column,
+            observed_column=args.observed_column, objective=args.objective,
+            warmup_days=args.warmup_days, param_bounds=args.param_bounds,
+            seed=args.seed, maxiter=args.maxiter,
+        )
+        if args.output:
+            _write_output(result, args.output, args.format)
+        else:
+            print(json.dumps(result, indent=2, allow_nan=False))
+        return
+
     df = pd.read_csv(args.file, index_col=0, parse_dates=True)
     q = df.iloc[:, 0]  # first column as discharge
     output_data: Any = None
@@ -6395,14 +6412,26 @@ def main() -> None:
                           help="MODFLOW 6: write as text (default) or through FloPy")
     p_export.add_argument("--json", action="store_true", help="Print the written paths and notes as JSON")
 
-    p_hydro = sub.add_parser("hydro", help="Run hydrological analysis (FDC, baseflow, recession, flood-freq)")
+    p_hydro = sub.add_parser("hydro", help="Run hydrological analysis or daily GR rainfall-runoff modelling")
     p_hydro.add_argument(
         "--analysis",
         required=True,
-        choices=["fdc", "baseflow", "recession", "flood-freq", "low-flow"],
+        choices=["fdc", "baseflow", "recession", "flood-freq", "low-flow", "rainfall-runoff"],
         help="Analysis type",
     )
-    p_hydro.add_argument("--file", required=True, help="Path to discharge data (CSV with DatetimeIndex)")
+    p_hydro.add_argument("--file", required=True, help="Discharge CSV, or a daily date/precip/PET table for rainfall-runoff")
+    p_hydro.add_argument("--hydro-model", choices=["gr4j", "gr5j", "gr6j"], default="gr4j")
+    p_hydro.add_argument("--params", type=json.loads, default=None, help="Physical model parameters as a JSON object")
+    p_hydro.add_argument("--calibrate", action="store_true", help="Fit against --observed-column (mm/day)")
+    p_hydro.add_argument("--date-column", default=None, help="Daily date column (auto-detected by default)")
+    p_hydro.add_argument("--precip-column", default="precip", help="Daily precipitation column (mm/day)")
+    p_hydro.add_argument("--pet-column", default="pet", help="Daily potential evapotranspiration column (mm/day)")
+    p_hydro.add_argument("--observed-column", default=None, help="Observed runoff column (mm/day)")
+    p_hydro.add_argument("--objective", choices=["nse", "kge", "log_nse"], default="kge")
+    p_hydro.add_argument("--warmup-days", type=int, default=0, help="Spin-up prefix excluded from scoring")
+    p_hydro.add_argument("--param-bounds", type=json.loads, default=None, help="Physical calibration bounds as JSON")
+    p_hydro.add_argument("--seed", type=int, default=42)
+    p_hydro.add_argument("--maxiter", type=int, default=100, help="Maximum calibration generations")
     p_hydro.add_argument("--method", default=None, help="Sub-method (e.g. lyne_hollick, eckhardt for baseflow)")
     p_hydro.add_argument("-o", "--output", default=None, help="Write results to a JSON or CSV file")
     p_hydro.add_argument("--format", choices=["json", "csv"], default=None, help="Output format (inferred from suffix)")

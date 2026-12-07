@@ -36,7 +36,7 @@ jupyter notebook 09_groundwater_recharge.ipynb
 
 Download `09_groundwater_recharge.ipynb` into the working directory before starting Jupyter, then select **Restart & Run All**. When working from the source checkout, install that version of AquaScope to match the tutorial. Colab/Binder may require additional dependency installation and configuration; unchanged execution on those services has **not** been verified.
 
-The notebook now generates `well_level.csv` automatically and runs matching CLI analyses for WTF recharge and Theis. The CLI must come from the corrected development checkout; the published package may not yet include this fix. The notebook explicitly supplies `Sy = 0.1` and `Q = 2000` instead of relying on different CLI defaults.
+The notebook generates `well_level.csv` automatically and runs matching CLI analyses for WTF recharge and Theis. It explicitly supplies `Sy = 0.1` and `Q = 2000` instead of relying on different CLI defaults.
 
 ## Verified numerical results and limitations
 
@@ -68,7 +68,7 @@ The notebook draws three figures: synthetic water level, pumping-test drawdown c
 
 ## Reproducing recharge and Theis with the CLI
 
-Run the notebook first: its CLI section exports the synthetic daily observations to `well_level.csv` with `datetime` and `water_level` columns. Install AquaScope from the **modified repository checkout** so the CLI reads the actual dates, not a numeric row index.
+Run the notebook first: its CLI section exports the synthetic daily observations to `well_level.csv` with `datetime` and `water_level` columns. 
 
 ```bash
 # From the directory containing the CSV exported by the notebook:
@@ -78,4 +78,4 @@ aquascope groundwater --analysis recharge-wtf --file well_level.csv --specific-y
 aquascope groundwater --analysis theis --transmissivity 500 --storativity 0.001 --pumping-rate 2000 --distance 100
 ```
 
-The WTF command should display approximately **146.4 mm/year**; the Theis command should display approximately **1.5044 m** at **1 day**, when executed against the corrected CLI. The notebook includes assertions comparing the CLI's printed values with the corresponding Python calculations. CLI groundwater modes do **not** reproduce the GRACE processing or the Cooper–Jacob fitting from this tutorial.
+The WTF command should display approximately **146.4 mm/year**; the Theis command should display approximately **1.5044 m** at **1 day**. The notebook includes assertions comparing the CLI's printed values with the corresponding Python calculations. CLI groundwater modes do **not** reproduce the GRACE processing or the Cooper–Jacob fitting from this tutorial.

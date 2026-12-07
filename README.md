@@ -616,6 +616,9 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
       <td align="center" valign="top" width="20%"><a href="https://github.com/yspread"><img src="https://avatars.githubusercontent.com/u/203701901?v=4&size=100" width="100px" height="100px" alt="Rafael Pavon Diesner"/><br /><sub><b>Rafael Pavon Diesner</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=yspread" title="Code">💻</a></td>
       <td align="center" valign="top" width="20%"><a href="https://chenyangsu.github.io/"><img src="https://avatars.githubusercontent.com/u/38952877?v=4&size=100" width="100px" height="100px" alt="Chen-Yang Su"/><br /><sub><b>Chen-Yang Su</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=chenyangsu" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=chenyangsu" title="Tests">⚠️</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/malakmilib14-oss"><img src="https://avatars.githubusercontent.com/u/235103754?v=4&size=100" width="100px" height="100px" alt="malakmilib14-oss"/><br /><sub><b>malakmilib14-oss</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=malakmilib14-oss" title="Tests">⚠️</a></td>
+    </tr>
   </tbody>
 </table>
 

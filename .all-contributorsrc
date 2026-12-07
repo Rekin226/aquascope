@@ -418,6 +418,15 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "malakmilib14-oss",
+      "name": "malakmilib14-oss",
+      "avatar_url": "https://avatars.githubusercontent.com/u/235103754?v=4",
+      "profile": "https://github.com/malakmilib14-oss",
+      "contributions": [
+        "test"
+      ]
     }
   ],
   "commitType": "docs"

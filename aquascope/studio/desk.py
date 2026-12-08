@@ -256,18 +256,17 @@ def _stored_series(ws: Workspace, source: str, station_id: str,
         if art is None or not art.data:
             continue
         try:
-            frame = pd.read_csv(io.BytesIO(art.data), float_precision="round_trip",
-                                converters={"quality": lambda value: value or "unknown",
-                                            "quality_raw": lambda value: value or None})
+            frame = pd.read_csv(io.BytesIO(art.data), float_precision="round_trip")
             if "datetime" not in frame.columns or "value" not in frame.columns or frame.empty:
                 continue
             idx = pd.to_datetime(frame["datetime"], utc=True, errors="coerce").dt.tz_localize(None)
             series = pd.Series(pd.to_numeric(frame["value"], errors="coerce").to_numpy(), index=idx).dropna()
             series = series[~series.index.isna()].sort_index()
             if "quality" in frame.columns:
-                from aquascope.robustness import retain_quality
+                from aquascope.robustness import read_csv_quality, retain_quality
 
-                retain_quality(series, idx, frame["quality"], frame.get("quality_raw"))
+                flags = read_csv_quality(art.data)
+                retain_quality(series, idx, flags["quality"], flags.get("quality_raw"))
         except Exception:  # noqa: BLE001 - an unreadable table means: fetch as before
             continue
         if not series.empty:

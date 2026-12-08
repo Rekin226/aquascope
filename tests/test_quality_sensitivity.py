@@ -325,6 +325,20 @@ def test_archive_reader_preserves_existing_quality_columns_and_old_files():
     assert retained_quality(old) == {} and old.tolist() == [4]
 
 
+def test_archive_preserves_na_like_flag_text_without_changing_numeric_missing_values():
+    import gzip
+    import math
+
+    from aquascope.archive.observations import read_csv_gz
+    from aquascope.robustness import retained_quality
+
+    raw = b"date,value,quality,quality_raw\n2020-01-01,NA,suspect,NA\n2020-01-02,4,approved,NULL\n2020-01-03,5,,\n"
+    values, flags = read_csv_gz(gzip.compress(raw), include_quality=True)
+    assert math.isnan(values.iloc[0]) and values.iloc[1:].tolist() == [4, 5]
+    assert flags.tolist() == ["suspect", "approved", "unknown"]
+    assert retained_quality(values)["quality_raw"] == ["NA", "NULL", None]
+
+
 def test_one_suspect_subdaily_reading_excludes_the_whole_explicit_utc_day():
     from aquascope.robustness import flood_quality_sensitivity, retain_quality
 

@@ -7,8 +7,24 @@ alternative, not a claim that a provisional or unknown observation is bad.
 
 from __future__ import annotations
 
+import io
 import math
-from typing import Any
+from typing import Any, Literal
+
+
+def read_csv_quality(data: bytes, *, compression: Literal["gzip"] | None = None) -> Any:
+    """Read flags literally without changing date/value CSV missing-data rules."""
+    import pandas as pd
+
+    flags = pd.read_csv(
+        io.BytesIO(data),
+        compression=compression,
+        usecols=lambda name: name in {"quality", "quality_raw"},
+        keep_default_na=False,
+        dtype=str,
+    )
+    flags["quality"] = flags["quality"].replace("", "unknown")
+    return flags
 
 
 def retain_quality(series: Any, timestamps: Any, quality: Any, quality_raw: Any = None) -> None:
@@ -32,7 +48,7 @@ def retain_quality(series: Any, timestamps: Any, quality: Any, quality_raw: Any 
         code = getattr(code, "value", code)
         flags[date.isoformat()] = {
             "quality": str(code) if pd.notna(code) else "unknown",
-            "quality_raw": str(original) if pd.notna(original) else None,
+            "quality_raw": str(original) if pd.notna(original) and original != "" else None,
         }
     series.attrs["quality_flags"] = flags
 
@@ -133,7 +149,8 @@ def flood_quality_sensitivity(
     out["quality_digest"] = content_digest(
         {
             "observations": [
-                [t.isoformat(), float(row.value), row.quality, row.quality_raw] for t, row in frame.iterrows()
+                [t.isoformat(), float(row.value), row.quality, None if pd.isna(row.quality_raw) else row.quality_raw]
+                for t, row in frame.iterrows()
             ],
         }
     )

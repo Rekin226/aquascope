@@ -618,6 +618,7 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
     </tr>
     <tr>
       <td align="center" valign="top" width="20%"><a href="https://github.com/malakmilib14-oss"><img src="https://avatars.githubusercontent.com/u/235103754?v=4&size=100" width="100px" height="100px" alt="malakmilib14-oss"/><br /><sub><b>malakmilib14-oss</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=malakmilib14-oss" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/m0nnet225"><img src="https://avatars.githubusercontent.com/u/329922339?v=4&size=100" width="100px" height="100px" alt="Monnet"/><br /><sub><b>Monnet</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=m0nnet225" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=m0nnet225" title="Tests">⚠️</a></td>
     </tr>
   </tbody>
 </table>

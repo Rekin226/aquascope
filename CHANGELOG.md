@@ -7,6 +7,8 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.
+
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
 - New `WaterQualityAnnualSummary` schema for sources that publish only yearly mean/min/max per station and parameter
   (first user: Brazil ANA RNQA, #346). It is kept apart from `WaterQualitySample`, so the WHO screen and WQI code never

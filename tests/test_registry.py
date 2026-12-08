@@ -18,6 +18,7 @@ import pytest
 from aquascope import collectors as collectors_pkg
 from aquascope.collectors.base import BaseCollector
 from aquascope.registry import (
+    BUILTIN_SOURCE_KEYS,
     SOURCES,
     StationCatalog,
     build_collector,
@@ -72,7 +73,7 @@ def test_default_stations_raises_not_implemented(built):
                 collector.stations()
 
 
-@pytest.mark.parametrize("key", sorted(SOURCES))
+@pytest.mark.parametrize("key", sorted(BUILTIN_SOURCE_KEYS))
 def test_metadata_is_complete(key):
     meta = SOURCES[key]
     assert meta.key == key

@@ -144,7 +144,16 @@ if _op == "snap":
     _res = _rivers.snap_to_river(_k["lat"], _k["lon"], max_distance_m=_k.get("max_distance_m") or 1000.0,
                                  prefer=_k.get("prefer") or "main", area_km2=_k.get("area_km2"))
 elif _op == "record":
-    _res = _rivers.reach_record(_k.get("river_id"), lat=_k.get("lat"), lon=_k.get("lon"))
+    _record_store = {}
+    _res = _rivers.reach_record(_k.get("river_id"), lat=_k.get("lat"), lon=_k.get("lon"), store=_record_store)
+    if _record_store.get("series") is not None and not _res.get("error"):
+        _records = globals().setdefault("_RIVER_RECORDS", {})
+        _rid = str(_res["river_id"])
+        _records.pop(_rid, None)
+        _records[_rid] = {"series": _record_store["series"], "river_id": _rid,
+                          "source": _res["source"], "url": _res["url"], "unit": _res.get("unit")}
+        while len(_records) > 4:
+            del _records[next(iter(_records))]
 elif _op == "trace":
     _res = _rivers.trace_downstream(_k.get("river_id"), lat=_k.get("lat"), lon=_k.get("lon"),
                                     gauge_km=_k.get("gauge_km") or 2.0, max_points=3000)
@@ -1967,6 +1976,39 @@ json.dumps({"status": _r["status"], "sword_id": _r["sword_id"]}, allow_nan=False
   post("result", { id, result: JSON.parse(out) });
 }
 
+// Full daily GEOGLOWS values stay in Python; the plotted series is downsampled.
+async function swotFlow({ id, river_id, hydrocron, min_pairs, quality_flags, start_time, end_time }) {
+  const code = (k) => `
+import json
+from js import __aqCall
+from aquascope.archive.swot_crosswalk import lookup_swot_reach
+from aquascope.swot_flow import compare_stage_flow, MIN_PAIRS
+_a = json.loads(__aqCall(${k}, "args"))
+_rid = str(_a["river_id"])
+_record = globals().get("_RIVER_RECORDS", {}).get(_rid)
+if _record is None or _record["river_id"] != _rid:
+    _res = {"status": "record_not_loaded"}
+else:
+    _mapping = lookup_swot_reach(_rid)
+    _swot = _a["hydrocron"]
+    if (_mapping["status"] != "matched" or _swot.get("feature") != "Reach"
+            or _swot.get("feature_id") != _mapping["sword_id"]):
+        raise ValueError("SWOT observations do not match this river's screened SWORD reach")
+    _res = compare_stage_flow(_swot, _record["series"], flow_unit=_record["unit"],
+                              min_pairs=_a.get("min_pairs", MIN_PAIRS),
+                              quality_flags=tuple(_a.get("quality_flags", [0])),
+                              start_time=_a.get("start_time"), end_time=_a.get("end_time"))
+    _res.update(river_id=_rid, flow_source=_record["source"], flow_url=_record["url"], modelled=True)
+    _res["crosswalk"] = {key: _mapping.get(key) for key in ("manifest_url", "scope", "method", "caveat")}
+json.dumps(_res, allow_nan=False)
+`;
+  const args = { river_id, hydrocron, start_time, end_time };
+  if (min_pairs !== undefined) args.min_pairs = min_pairs;
+  if (quality_flags !== undefined) args.quality_flags = quality_flags;
+  const out = await runPy({ args: JSON.stringify(args) }, code);
+  post("result", { id, result: JSON.parse(out) });
+}
+
 self.onmessage = async (e) => {
   const m = e.data;
   try {
@@ -1978,6 +2020,7 @@ self.onmessage = async (e) => {
     if (m.type === "river") return await river(m);
     if (m.type === "hydrocron") return await hydrocron(m);
     if (m.type === "swot_reach") return await swotReach(m);
+    if (m.type === "swot_flow") return await swotFlow(m);
     if (m.type === "evidence") return await evidence(m);
     if (m.type === "now") return await nowNext(m);
     if (m.type === "assess") return await assess(m);

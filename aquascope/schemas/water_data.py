@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class DataSource(str, Enum):
@@ -108,6 +108,40 @@ class WaterQualitySample(BaseModel):
             ]
         }
     }
+
+
+class WaterQualityAnnualSummary(BaseModel):
+    """Annual mean/min/max of one water-quality parameter at one station.
+
+    Some networks publish only yearly aggregates, not individual samples
+    (Brazil's ANA RNQA indicator layers are one example). An annual mean is
+    not a measurement taken at an instant, so it is deliberately **not** a
+    :class:`WaterQualitySample`: the WHO screen and the WQI indices read
+    samples only and would otherwise treat a yearly mean as a single reading.
+
+    One row per station, parameter and year. Indices such as Brazil's IQA are
+    stored as a parameter with ``unit=None``.
+    """
+
+    source: DataSource
+    station_id: str
+    alt_ids: list[str] = Field(
+        default_factory=list,
+        description="Other codes the source gives the same station, e.g. 'GER69' in '88027000 ou GER69'",
+    )
+    location: GeoLocation | None = None
+    parameter: str = Field(..., description="e.g. DO, BOD5, turbidity, total phosphorus, E. coli, IQA")
+    unit: str | None = Field(None, description="None for dimensionless indices such as IQA")
+    year: int = Field(..., ge=1800, le=2200)
+    mean: float | None = None
+    min: float | None = None
+    max: float | None = None
+
+    @model_validator(mode="after")
+    def _needs_a_statistic(self) -> WaterQualityAnnualSummary:
+        if self.mean is None and self.min is None and self.max is None:
+            raise ValueError("at least one of mean, min or max is required")
+        return self
 
 
 class ClimateReading(BaseModel):

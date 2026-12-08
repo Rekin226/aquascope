@@ -31,6 +31,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from aquascope.discovery_plugin_collector import discover_collectors
 from aquascope.schemas.station import VARIABLES, Station
 
 logger = logging.getLogger(__name__)
@@ -640,6 +641,49 @@ SOURCES: dict[str, SourceMeta] = {
     ),
 }
 
+#: Keys of the sources shipped with Aquascope, frozen before any plugin is added.
+BUILTIN_SOURCE_KEYS: frozenset[str] = frozenset(SOURCES)
+
+#: Collector classes provided by installed plugins, keyed by source key (#55).
+_PLUGIN_COLLECTORS: dict[str, type] = {}
+
+
+def register_plugin_sources() -> None:
+    """Register metadata and collector classes from installed third-party plugins."""
+
+    discovered = discover_collectors()
+
+    for key, plugin in discovered.items():
+
+
+        if key in SOURCES:
+            logger.warning("Skipping plugin %r: a built-in source already uses this key", key)
+            continue
+
+        metadata = plugin.get("metadata")
+
+        # Check that metadata is a dictionary
+        if not isinstance(metadata, dict):
+            logger.warning("Skipping plugin %r: invalid metadata", key)
+            continue
+
+        try:
+            metadata = dict(metadata)
+            metadata["key"] = key
+
+            SOURCES[key] = _s(**metadata)
+            _PLUGIN_COLLECTORS[key] = plugin["collector"]
+
+        except (TypeError, ValueError):
+            logger.warning(
+                "Skipping plugin %r: invalid source metadata",
+                key,
+                exc_info=True,
+            )
+
+
+register_plugin_sources()
+
 
 @dataclass(frozen=True)
 class ContextLayerMeta:
@@ -857,10 +901,15 @@ def build_collector(source_key: str, api_key: str | None = None, **ctor_kwargs):
         "colorado_cdss": lambda: c.ColoradoCDSSCollector(api_key=api_key),
         "canada_hydat": lambda: c.CanadaHydatCollector(),
     }
-    if source_key not in factories:
-        raise ValueError(f"Unknown source {source_key!r}. Available: {source_keys()}")
-    return factories[source_key]()
-
+    if source_key in factories:
+        return factories[source_key]()
+    if source_key in _PLUGIN_COLLECTORS:
+        plugin_class = _PLUGIN_COLLECTORS[source_key]
+        kwargs = dict(ctor_kwargs)
+        if api_key is not None:
+            kwargs["api_key"] = api_key
+        return plugin_class(**kwargs)
+    raise ValueError(f"Unknown source {source_key!r}. Available: {source_keys()}")
 
 @dataclass
 class StationCatalog:

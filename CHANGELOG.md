@@ -7,6 +7,7 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+- Keep recent 30/90-day flow summaries within their calendar windows and require 80% observed daily coverage.
 - **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.
 
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).

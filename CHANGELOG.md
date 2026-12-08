@@ -10,7 +10,9 @@ All notable changes to AquaScope are documented here.
 - **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.
 
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
-
+- New `WaterQualityAnnualSummary` schema for sources that publish only yearly mean/min/max per station and parameter
+  (first user: Brazil ANA RNQA, #346). It is kept apart from `WaterQualitySample`, so the WHO screen and WQI code never
+  read an annual mean as a single reading.
 - **A regression test for the weekly harvest's two silent failures** (#449, after #603). `tests/test_ci/test_harvest_publish.py` reads `harvest.yml` and fails when a step before the publish loses `continue-on-error` (a timeout would again skip the publish, as on 2026-09-21), or when "Fail when a scheduled run published nothing" stops running on `always()`, stops being limited to scheduled runs with a token, stops treating a skipped publish as not published, or no longer exits 1.
 
 ## [1.5.0] - 2026-12-06

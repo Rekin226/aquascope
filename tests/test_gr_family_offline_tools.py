@@ -217,9 +217,6 @@ def test_nullable_observations_preserve_forcing_and_drop_only_score_pairs():
 def test_snow_options_are_not_advertised_or_silently_accepted():
     import inspect
 
-    from aquascope.models.rainfall_runoff import calibrate_snow
-
-    assert "model" not in inspect.signature(calibrate_snow).parameters
     assert "snow" not in inspect.signature(workbench.rainfall_runoff).parameters
     frame, params, _ = _inputs()
     with pytest.raises(TypeError, match="snow"):

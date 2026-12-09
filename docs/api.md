@@ -163,6 +163,11 @@ a fit on independent observations before drawing conclusions about a catchment.
 
 ### Offline daily tables
 
+This daily-table wrapper is experimental while the remaining #311 interfaces
+are reviewed; its name and arguments are not yet covered by the stable API promise.
+It is available through Workbench, MCP/Analyst and the CLI; it is not yet a
+direct Study Desk planning step.
+
 `workbench.rainfall_runoff()` runs the same GR4J/GR5J/GR6J simulators and
 `calibrate()` on a local daily table. Precipitation, PET and observed runoff
 are in **mm/day**. Supply physical parameters to simulate, or set

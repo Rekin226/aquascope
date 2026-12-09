@@ -144,6 +144,20 @@ def test_mcp_analysis_uses_the_same_csv_engine_and_lists_it():
     json.dumps(result, allow_nan=False)
 
 
+def test_offline_engine_is_available_without_becoming_a_studio_plan_step():
+    from aquascope.studio import catalogue
+
+    assert "rainfall_runoff" in workbench.TOOLS
+    assert any(item["name"] == "rainfall_runoff" for item in mcp_server.list_analyses()["analyses"])
+    assert "rainfall_runoff" not in catalogue.entries()
+    assert catalogue.get("rainfall_runoff") is None
+    assert all(item["tool"] != "rainfall_runoff" for item in catalogue.compact())
+    assert catalogue.get("baseflow") is not None  # Existing tools keep the default registration.
+    frame, params, expected = _inputs("gr6j")
+    result = workbench.run("rainfall_runoff", frame, hydro_model="gr6j", params=params)
+    np.testing.assert_array_equal(result["series"]["streamflow"], expected.streamflow)
+
+
 def test_analyst_exposes_only_the_supported_offline_model_selection():
     specs = {tool.name: tool for tool in analyst._tool_specs()}
     description = specs["analyse_table"].description

@@ -1204,7 +1204,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "iwqi": {"func": iwqi, "needs": "frame",
         "summary": "Irrigation suitability (FAO 29): SAR, sodium percentage, RSC and the degree of restriction."},
     "flow_duration": {"func": flow_duration, "needs": "frame", "summary": "Flow-duration curve and percentiles."},
-    "rainfall_runoff": {"func": rainfall_runoff, "needs": "frame",
+    "rainfall_runoff": {"func": rainfall_runoff, "needs": "frame", "studio": False,
         "summary": "Offline daily GR4J/GR5J/GR6J simulation from physical params or calibration against observed "
                    "runoff; precipitation, PET and runoff in mm/day. Select hydro_model and date/forcing columns."},
     "baseflow": {"func": baseflow, "needs": "frame", "summary": "Baseflow separation and the baseflow index."},

@@ -374,6 +374,8 @@ def _build() -> dict[str, Entry]:
             tables=list(ann.get("tables") or []),
         )
     for name, spec in workbench.TOOLS.items():
+        if spec.get("studio", True) is False:
+            continue
         if name in out:
             # The Analyst's tool of the same name wins in the runner (aquascope.study._tools), so the
             # workbench analysis is reachable only through analyse_table; do not list it twice.

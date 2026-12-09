@@ -8,7 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
-- Run offline GR4J/GR5J/GR6J simulation or calibration from daily tables through Workbench, MCP and the hydro CLI.
+- Run experimental offline GR4J/GR5J/GR6J simulation or calibration from daily tables through Workbench, MCP and the hydro CLI.
 - Calibrate GR5J/GR6J, including CemaNeige forcing, with model-specific transformed search ranges while retaining GR4J as the default (#311).
 - **Groundwater recharge tutorial**: add a reproducible notebook demonstrating GRACE water-storage anomalies, water-table fluctuation recharge estimation, aquifer hydraulics using the Theis model, and groundwater trends.
 

@@ -7,8 +7,13 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
-- Low-flow statistics preserve missing calendar days when forming n-day averages, so gaps cannot join separate observations into a false low-flow window.
+### Added
+- **Groundwater recharge tutorial**: add a reproducible notebook demonstrating GRACE water-storage anomalies, water-table fluctuation recharge estimation, aquifer hydraulics using the Theis model, and groundwater trends.
 
+### Fixed
+- Low-flow statistics preserve missing calendar days when forming n-day averages, so gaps cannot join separate observations into a false low-flow window.
+- **Groundwater CLI date parsing**: correctly read dated well-level CSV files for groundwater analyses, with regression tests covering the fix.
+- Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
 - **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.
 
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).

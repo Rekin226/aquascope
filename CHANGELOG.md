@@ -8,10 +8,12 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- Calibrate GR5J/GR6J, including CemaNeige forcing, with model-specific transformed search ranges while retaining GR4J as the default (#311).
 - **Groundwater recharge tutorial**: add a reproducible notebook demonstrating GRACE water-storage anomalies, water-table fluctuation recharge estimation, aquifer hydraulics using the Theis model, and groundwater trends.
 
 ### Fixed
 - Match flow-duration percentile values to the empirical curve's one-based exceedance ranks, including exact Q50/Q95 sample positions.
+- Keep constant hydrological scoring domains undefined and reject invalid calibration objectives before returning fitted parameters.
 - **Groundwater CLI date parsing**: correctly read dated well-level CSV files for groundwater analyses, with regression tests covering the fix.
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
 - **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.

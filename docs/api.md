@@ -183,7 +183,7 @@ The result identifies `hydro_model`, physical `params`, units, the full daily
 state trajectories, and any fitting scores. Spin-up is excluded only from
 scoring. Fitting skill is not independent validation. This table interface
 does not apply degree-day or CemaNeige snow preprocessing; use liquid
-precipitation. The separate `calibrate_snow()` entry remains GR4J-only.
+precipitation. The separate `calibrate_snow()` entry handles degree-day snow preprocessing.
 
 MCP and the Analyst use `analyse_table(csv, "rainfall_runoff", params)` with
 the same options; `list_analyses()` lists the table entry. The CLI delegates

@@ -77,8 +77,7 @@ daily_flow = result.streamflow  # mm/day
 ```
 
 This example uses synthetic forcing. Parameters need calibration and independent
-validation before interpreting a real catchment's discharge. The existing
-`calibrate()` function fits GR4J; it does not calibrate GR6J.
+validation before interpreting a real catchment's discharge.
 
 Each `simulate()` call starts afresh: the production store contains 30% of X1,
 the routing store contains 50% of X3, the exponential store is zero and the two
@@ -104,6 +103,61 @@ not establish fit to observed catchment flows.
 ::: aquascope.models.rainfall_runoff.GR6J
 
 ::: aquascope.models.rainfall_runoff.GR6JResult
+
+### Calibrating the GR family
+
+`calibrate()` selects `model="gr4j"` by default. Choose `"gr5j"` or `"gr6j"`
+to fit the five- or six-parameter simulator with the same NSE, KGE or log-NSE
+objectives. The model argument is keyword-only; existing positional calls keep
+their GR4J behavior.
+
+```python
+from aquascope.models.rainfall_runoff import calibrate
+
+# observed_flow is a daily Series in mm/day, on the same dates as precip and pet.
+fit = calibrate(
+    precip, pet, observed_flow, model="gr6j", objective="log_nse",
+    warmup_days=30, seed=42,
+)
+fitted_model = GR6J(**{name.lower(): value for name, value in fit.params.items()})
+```
+
+Supply forcing that includes both spin-up and evaluation days. Spin-up days are
+simulated and returned but excluded from the objective; the input must leave
+evaluation days after the chosen spin-up. Missing observations are
+excluded in pairs by the metric, including pandas nullable observations. Forcing
+for GR5J/GR6J must remain finite, non-negative and consecutive.
+
+Calibration requires an integer warm-up that leaves at least two finite
+observations and a defined objective. Constant observations have undefined NSE
+or KGE; a log-NSE domain can also become constant after adding epsilon and
+taking logarithms. `calibrate()` and the existing GR4J degree-day
+`calibrate_snow()` raise `ValueError` for these domains, and when the fitted
+simulation has no finite score. Ordinary GR4J searches retain their existing
+parameter bounds and optimizer settings.
+
+GR5J/GR6J use the default search domain from
+[airGR 1.7.9 CreateCalibOptions](https://github.com/cran/airGR/blob/1.7.9/R/CreateCalibOptions.R#L95-L98),
+defined as `[-9.99, 9.99]` in the model's transformed parameter coordinates.
+X1/X3/X6 use logarithmic coordinates, X2 uses inverse hyperbolic sine, and X4/X5
+use the model-specific linear maps in the official
+[GR5J](https://github.com/cran/airGR/blob/1.7.9/R/TransfoParam_GR5J.R) and
+[GR6J](https://github.com/cran/airGR/blob/1.7.9/R/TransfoParam_GR6J.R) functions.
+This gives physical defaults of `exp(±9.99)` for X1/X3/X6, `sinh(±9.99)` for X2,
+0.5–20 days for X4, 0–1 for GR5J X5, and -1.998–1.998 for GR6J X5.
+
+These are algorithmic search defaults, rather than recommended values for every
+catchment. Override them with `param_bounds={"X1": (100, 800), ...}` in physical
+units. Equal endpoints fix a parameter. The optimizer searches transformed
+coordinates, while `fit.params` always contains physical values that replay
+`fit.simulated`. AquaScope continues using SciPy differential evolution; it does
+not reproduce airGR's Michel calibration algorithm. GR4J retains its existing
+search window and coordinates.
+
+Prepared `CemaNeige` forcing is supported with all three models: pass it in place
+of `precip`, and `CTG`/`Kf` are calibrated after the selected GR parameters.
+These two snow parameters retain their existing physical search bounds. Validate
+a fit on independent observations before drawing conclusions about a catchment.
 
 ---
 

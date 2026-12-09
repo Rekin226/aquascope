@@ -4686,6 +4686,38 @@ def _print_groundwater_surface(res: dict) -> None:
     print(f"  {res['attribution']} ({res['licence']})")
 
 
+def _load_groundwater_levels(path: str):
+    """Read dated well levels from CSV/JSON for groundwater CLI analyses.
+
+    CSV must contain a date column (datetime, date, timestamp, or the first
+    column) and a water_level column (or a single remaining value column).
+    """
+    import pandas as pd
+
+    df = _load_dataframe(path)
+    date_col = next((name for name in ("datetime", "date", "timestamp") if name in df.columns), None)
+    if date_col is None:
+        date_col = df.columns[0] if len(df.columns) >= 2 else None
+    if date_col is None:
+        raise ValueError("Groundwater input needs a date column and a water-level column")
+
+    value_cols = [name for name in df.columns if name != date_col]
+    value_col = "water_level" if "water_level" in value_cols else (value_cols[0] if len(value_cols) == 1 else None)
+    if value_col is None:
+        raise ValueError("Groundwater input needs a 'water_level' column")
+
+    dates = pd.to_datetime(df[date_col], errors="raise")
+    if dates.isna().any():
+        raise ValueError("Groundwater input contains missing dates")
+    values = pd.to_numeric(df[value_col], errors="raise")
+    if values.isna().any():
+        raise ValueError("Groundwater input contains missing water levels")
+    levels = pd.Series(values.to_numpy(), index=pd.DatetimeIndex(dates), name="water_level")
+    if levels.index.has_duplicates:
+        raise ValueError("Groundwater input contains duplicate dates")
+    return levels.sort_index()
+
+
 def cmd_groundwater(args: argparse.Namespace) -> None:
     """Run groundwater analysis."""
     if getattr(args, "action", None) == "surface":
@@ -4702,12 +4734,11 @@ def cmd_groundwater(args: argparse.Namespace) -> None:
         if res.get("error"):
             sys.exit(1)
         return
-    if not args.analysis or not args.file:
-        print("aquascope groundwater: --analysis and --file are needed (or use 'aquascope groundwater surface')",
+    if not args.analysis or (args.analysis != "theis" and not args.file):
+        print("aquascope groundwater: --analysis is required; --file is required except for Theis",
               file=sys.stderr)
         sys.exit(2)
     import numpy as np
-    import pandas as pd
 
     analysis = args.analysis
 
@@ -4729,18 +4760,14 @@ def cmd_groundwater(args: argparse.Namespace) -> None:
     if analysis == "recharge-wtf":
         from aquascope.groundwater.recharge import water_table_fluctuation
 
-        df = _load_dataframe(args.file)
-        col = df.columns[0] if len(df.columns) == 1 else "water_level"
-        levels = pd.Series(df[col].values, index=pd.to_datetime(df.index))
+        levels = _load_groundwater_levels(args.file)
         result = water_table_fluctuation(levels, specific_yield=args.specific_yield)
         print(f"\nWTF Recharge Estimation (Sy={args.specific_yield})")
         print(f"  Recharge: {result.value_mm_per_year:.1f} mm/year")
         print(f"  Method: {result.method}")
         return
 
-    df = _load_dataframe(args.file)
-    col = df.columns[0] if len(df.columns) == 1 else "water_level"
-    levels = pd.Series(df[col].values, index=pd.to_datetime(df.index))
+    levels = _load_groundwater_levels(args.file)
 
     if analysis == "trend":
         from aquascope.groundwater.wells import trend_detection
@@ -6317,7 +6344,7 @@ def main() -> None:
         choices=["trend", "recession", "seasonal", "hydrograph", "recharge-wtf", "theis"],
         help="Analysis type (needed without 'surface')",
     )
-    p_gw.add_argument("--file", default=None, help="Path to well level data (CSV with DatetimeIndex)")
+    p_gw.add_argument("--file", default=None, help="Dated well levels CSV/JSON (not needed for Theis)")
     p_gw.add_argument("--bbox", nargs=4, type=float, metavar=("W", "S", "E", "N"), default=None,
                       help="surface: the box (default every well)")
     p_gw.add_argument("--month", default=None, help="surface: the month, YYYY-MM (default the newest well covered)")

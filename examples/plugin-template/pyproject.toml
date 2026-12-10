@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aquascope-smhi-example"
+version = "0.1.0"
+description = "Example AquaScope collector plugin: daily discharge from the Swedish SMHI open data API"
+requires-python = ">=3.10"
+dependencies = ["aquascope"]
+
+# This table is the whole plugin mechanism: AquaScope reads the
+# "aquascope.collectors" group at import time. The name on the left
+# ("smhi_example") becomes the source key; the right side points to the
+# PLUGIN dict exported by the package.
+[project.entry-points."aquascope.collectors"]
+smhi_example = "aquascope_smhi_example:PLUGIN"
+
+[tool.setuptools]
+packages = ["aquascope_smhi_example"]

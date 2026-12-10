@@ -13,6 +13,7 @@ All notable changes to AquaScope are documented here.
 - **A guide and an example for collector plugins** (#55): `docs/guides/publishing_a_plugin.md` explains how to publish a collector in its own pip package, and `examples/plugin-template/` is a working plugin for the SMHI discharge API (Sweden) to copy. `tests/test_example_plugin.py` keeps the example in line with the plugin contract.
 
 ### Fixed
+- Keep recent 30/90-day flow summaries within their calendar windows and require 80% observed daily coverage.
 - Keep constant hydrological scoring domains undefined and reject invalid calibration objectives before returning fitted parameters.
 - **Groundwater CLI date parsing**: correctly read dated well-level CSV files for groundwater analyses, with regression tests covering the fix.
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).

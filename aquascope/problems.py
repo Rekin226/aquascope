@@ -399,7 +399,10 @@ def _flow_context(q: pd.Series, *, years: float) -> dict[str, Any]:
             logger.info("7Q10 skipped: %s", exc)
     recent: dict[str, Any] = {"end": _iso(daily.index[-1])}
     for days in (30, 90):
-        window = daily.iloc[-days:]
+        # Missing days must reduce coverage, not pull older observations into
+        # the window. DateOffset also keeps local calendar days across DST.
+        start = daily.index[-1] - pd.DateOffset(days=days - 1)
+        window = daily.loc[start:]
         if len(window) >= days * 0.8:
             mean = float(window.mean())
             recent[f"last_{days}d_mean"] = jsonable(mean)

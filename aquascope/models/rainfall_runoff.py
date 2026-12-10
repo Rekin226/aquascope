@@ -542,6 +542,18 @@ class GR6J:
         )
 
 
+GR_MODEL_CLASSES: dict[str, type[GR4J] | type[GR5J] | type[GR6J]] = {
+    "gr4j": GR4J,
+    "gr5j": GR5J,
+    "gr6j": GR6J,
+}
+GR_MODEL_PARAM_BOUNDS: dict[str, dict[str, tuple[float, float]]] = {
+    "gr4j": GR4J_PARAM_BOUNDS,
+    "gr5j": GR5J_PARAM_BOUNDS,
+    "gr6j": GR6J_PARAM_BOUNDS,
+}
+
+
 @dataclass
 class CalibrationResult:
     """Result of calibrating a daily GR model against observed discharge.

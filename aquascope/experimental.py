@@ -84,6 +84,7 @@ MODULES: tuple[str, ...] = (
 NAMES: dict[str, tuple[str, ...]] = {
     "aquascope.io": ("mesh_summary", "read_mesh", "read_ras_plan", "read_swmm_inp", "read_swmm_out", "read_ugrid",
                      "swmm_summary"),
+    "aquascope.workbench": ("rainfall_runoff",),
 }
 
 # CLI commands, as typed after ``aquascope`` (a verb covers its subcommands).

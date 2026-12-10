@@ -161,6 +161,53 @@ a fit on independent observations before drawing conclusions about a catchment.
 
 ---
 
+### Offline daily tables
+
+This daily-table wrapper is experimental while the remaining #311 interfaces
+are reviewed; its name and arguments are not yet covered by the stable API promise.
+It is available through Workbench, MCP/Analyst and the CLI; it is not yet a
+direct Study Desk planning step.
+
+`workbench.rainfall_runoff()` runs the same GR4J/GR5J/GR6J simulators and
+`calibrate()` on a local daily table. Precipitation, PET and observed runoff
+are in **mm/day**. Supply physical parameters to simulate, or set
+`calibrate=True` and choose an observed column to fit. The default model is
+GR4J. Dates must be consecutive, forcing finite and non-negative; missing
+observations are excluded in pairs. No rows are dropped or filled.
+
+```python
+from aquascope import workbench
+
+result = workbench.rainfall_runoff(
+    daily_table, hydro_model="gr6j", calibrate=True,
+    observed_column="observed", warmup_days=30,
+)
+```
+
+The result identifies `hydro_model`, physical `params`, units, the full daily
+state trajectories, and any fitting scores. Spin-up is excluded only from
+scoring. Fitting skill is not independent validation. This table interface
+does not apply degree-day or CemaNeige snow preprocessing; use liquid
+precipitation. The separate `calibrate_snow()` entry handles degree-day snow preprocessing.
+
+MCP and the Analyst use `analyse_table(csv, "rainfall_runoff", params)` with
+the same options; `list_analyses()` lists the table entry. The CLI delegates
+to the same Workbench engine:
+
+```bash
+aquascope hydro --analysis rainfall-runoff --file daily.csv --hydro-model gr6j \
+  --calibrate --observed-column observed --warmup-days 30
+```
+
+For simulation replace the fitting options with, for example,
+`--params '{"X1":280,"X2":1.2,"X3":85,"X4":2.2,"X5":0.4,"X6":4.5}'`.
+Parameters from a different GR model or a snow formulation are rejected.
+Calibration bounds must also use the selected model's X parameter names.
+The existing catchment and climate-projection tools retain their GR4J
+interfaces.
+
+---
+
 ## Agricultural water management
 
 FAO-56 Penman–Monteith, crop water requirements, soil water balance.

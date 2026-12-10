@@ -20,9 +20,22 @@ export function makeSwotLoader(lookup, observe) {
     const response = await observe(match.sword_id, start, end);
     if (response.status === "no_observations") return { status: "no_observations" };
     if (response.status !== "ok") throw new Error("Unexpected Hydrocron response");
+    if (response.feature !== "Reach" || response.feature_id !== match.sword_id) {
+      throw new Error("Hydrocron returned a different feature");
+    }
     const rows = response.observations
       .filter((row) => row.time && Number.isFinite(row.wse) && row.quality_flag != null && row.units?.wse)
       .sort((a, b) => a.time.localeCompare(b.time));
-    return rows.length ? { status: "ok", swordId: match.sword_id, rows } : { status: "no_complete_observations" };
+    return rows.length ? { status: "ok", swordId: match.sword_id, rows, hydrocron: response } : { status: "no_complete_observations" };
   };
+}
+
+export function comparisonText(result) {
+  if (result.status === "record_not_loaded") return "Reload the simulated flow record, then try the comparison again.";
+  const count = `${result.n_pairs} paired UTC days`;
+  if (result.status === "insufficient_pairs") {
+    return `${count}; AquaScope requires ${result.min_pairs} for this exploratory comparison. No correlation reported.`;
+  }
+  if (result.status !== "ok") return `${count}; correlation is undefined because a paired series has no usable variation.`;
+  return `Pearson r = ${result.pearson_r.toFixed(3)} across ${count} (${result.first_date} to ${result.last_date}).`;
 }

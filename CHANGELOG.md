@@ -8,6 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- Retain observation quality flags in Study records and compare the reported flood fit with an explicit exclude-suspect-days alternative on the Study Desk (#786).
 - Calibrate GR5J/GR6J, including CemaNeige forcing, with model-specific transformed search ranges while retaining GR4J as the default (#311).
 - **Groundwater recharge tutorial**: add a reproducible notebook demonstrating GRACE water-storage anomalies, water-table fluctuation recharge estimation, aquifer hydraulics using the Theis model, and groundwater trends.
 - **A guide and an example for collector plugins** (#55): `docs/guides/publishing_a_plugin.md` explains how to publish a collector in its own pip package, and `examples/plugin-template/` is a working plugin for the SMHI discharge API (Sweden) to copy. `tests/test_example_plugin.py` keeps the example in line with the plugin contract.

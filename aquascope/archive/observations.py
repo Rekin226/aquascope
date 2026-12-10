@@ -523,14 +523,20 @@ def read_csv_gz(
     """
     df = pd.read_csv(io.BytesIO(data), compression="gzip", parse_dates=["date"])
     value = pd.Series(df["value"].to_numpy(dtype=float), index=pd.DatetimeIndex(df["date"]), name="value")
-    if not include_quality:
-        return value
     if "quality" in df.columns:
+        from aquascope.robustness import read_csv_quality, retain_quality
+
+        flags = read_csv_quality(data, compression="gzip")
+        retain_quality(value, value.index, flags["quality"], flags.get("quality_raw"))
+        if not include_quality:
+            return value
         quality = pd.Series(
-            df["quality"].fillna("unknown").to_numpy(dtype=str),
+            flags["quality"].to_numpy(dtype=str),
             index=pd.DatetimeIndex(df["date"]),
             name="quality",
         )
+    elif not include_quality:
+        return value
     else:
         quality = pd.Series("unknown", index=value.index, name="quality")
     return value, quality

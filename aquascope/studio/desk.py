@@ -237,7 +237,8 @@ _CARRY = ("source", "station_id", "agency", "license", "attribution", "requested
           "station_name", "name", "software_revision")
 
 
-def _stored_series(ws: Workspace, source: str, station_id: str) -> tuple[Any, dict[str, Any]] | None:
+def _stored_series(ws: Workspace, source: str, station_id: str,
+                   step_id: str | None = None) -> tuple[Any, dict[str, Any]] | None:
     """The daily record the study already analysed for ``(source, station_id)``, as a pandas Series, with the
     payload it came from: read from the step's record table (``tab-<step>-series``, the full observations the
     fit used). None when the study holds no such table (a workspace saved without its files)."""
@@ -246,6 +247,8 @@ def _stored_series(ws: Workspace, source: str, station_id: str) -> tuple[Any, di
     import pandas as pd
 
     for r in (ws.run or {}).get("results") or []:
+        if step_id is not None and str(r.get("id")) != step_id:
+            continue
         p = r.get("result") if isinstance(r.get("result"), dict) else None
         if not p or str(p.get("source")) != str(source) or str(p.get("station_id")) != str(station_id):
             continue
@@ -253,12 +256,17 @@ def _stored_series(ws: Workspace, source: str, station_id: str) -> tuple[Any, di
         if art is None or not art.data:
             continue
         try:
-            frame = pd.read_csv(io.BytesIO(art.data))
+            frame = pd.read_csv(io.BytesIO(art.data), float_precision="round_trip")
             if "datetime" not in frame.columns or "value" not in frame.columns or frame.empty:
                 continue
             idx = pd.to_datetime(frame["datetime"], utc=True, errors="coerce").dt.tz_localize(None)
             series = pd.Series(pd.to_numeric(frame["value"], errors="coerce").to_numpy(), index=idx).dropna()
             series = series[~series.index.isna()].sort_index()
+            if "quality" in frame.columns:
+                from aquascope.robustness import read_csv_quality, retain_quality
+
+                flags = read_csv_quality(art.data)
+                retain_quality(series, idx, flags["quality"], flags.get("quality_raw"))
         except Exception:  # noqa: BLE001 - an unreadable table means: fetch as before
             continue
         if not series.empty:
@@ -294,7 +302,13 @@ def stored_record_tools(ws: Workspace) -> dict[str, Any]:
         out["fetch_note"] = (str(before.get("fetch_note") or "").rstrip() +
                              " Refitted on the Study Desk from the record the study already holds; nothing was "
                              "fetched again.").strip()
-        out["observations"] = {"t": [t.isoformat() for t in series.index], "v": [float(v) for v in series.values]}
+        observations: dict[str, Any] = {
+            "t": [t.isoformat() for t in series.index], "v": [float(v) for v in series.values],
+        }
+        from aquascope.robustness import retained_quality
+
+        observations.update(retained_quality(series))
+        out["observations"] = observations
         if bootstrap_ci and out.get("ffa"):
             try:
                 ci = flood_ci(series, return_periods=return_periods, exclude_years=exclude_years)
@@ -420,6 +434,52 @@ def resolve(ws: Workspace, comment_id: str, response: str = "", *, by: str = "")
 # ── sensitivity ─────────────────────────────────────────────────────────────
 
 
+def quality_sensitivity(ws: Workspace) -> dict[str, Any]:
+    """A malformed/old optional record leaves the Desk usable with an explicit reason."""
+    try:
+        return _quality_sensitivity(ws)
+    except Exception as exc:  # noqa: BLE001 - optional comparison must not break the Desk
+        return {"status": "unavailable", "reason": f"The stored quality comparison is unavailable: {exc}"}
+
+
+def _quality_sensitivity(ws: Workspace) -> dict[str, Any]:
+    """An offline quality alternative on the exact step/record behind the reported fit."""
+    import hashlib
+
+    from aquascope.robustness import flood_quality_sensitivity
+    from aquascope.studio.document.compose import _design_t, _fits_at, _main_key
+    from aquascope.studio.document.facts import _payload, facts_of
+
+    unavailable = {"status": "unavailable", "reason": "No reported flood fit with a stored quality record."}
+    facts = facts_of(ws)
+    period = _design_t(facts)
+    fits = _fits_at(facts, period)
+    chosen = _main_key(facts, fits)
+    if period is None or chosen is None:
+        return unavailable
+    step = str(facts.ffa["step"])
+    payload = next(_payload(r) for r in ws.run["results"] if str(r.get("id")) == step)
+    if payload.get("variable") not in (None, "discharge"):
+        return unavailable
+    if not payload.get("data_snapshot") or not (payload.get("annual_max") or {}).get("year"):
+        return {"status": "unavailable", "reason": "The report lacks a numeric data snapshot or fitted-year "
+                "record needed to verify the retained observations."}
+    got = _stored_series(ws, str(payload.get("source")), str(payload.get("station_id")), step_id=step)
+    if got is None:
+        return unavailable
+    series, _ = got
+    result: dict[str, Any] = flood_quality_sensitivity(
+        series, return_period=period, estimator=chosen, unit=str(payload.get("unit") or "m3/s"),
+        exclude_years=(payload.get("annual_max_excluded") or {}).get("year"),
+        reported_value=fits[chosen]["q"], reported_years=(payload.get("annual_max") or {}).get("year"),
+        reported_snapshot=payload.get("data_snapshot"),
+    )
+    artifact = ws.artifact(f"tab-{step}-series")
+    result["record_artifact"] = artifact.id
+    result["record_sha256"] = hashlib.sha256(artifact.data).hexdigest()
+    return result
+
+
 def _refit_q(values: list[float], t: float, estimator: str = "gev_lmoments") -> float | None:
     """Refit the reported point estimator on annual maxima, without resampling a confidence band."""
     try:
@@ -444,7 +504,7 @@ def _refit_q(values: list[float], t: float, estimator: str = "gev_lmoments") -> 
         return None
 
 
-def sensitivity(ws: Workspace) -> list[dict[str, Any]]:
+def sensitivity(ws: Workspace, *, quality_result: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The design value under the reasonable alternatives, computed from the annual maxima the study stored
     (no fetch): ``[{"case", "value", "change_pct", "n", "basis"}]``, the base first. The cases: each other
     fitted distribution, the largest flood left out, recent years, peaks since a significant Pettitt change,
@@ -506,6 +566,11 @@ def sensitivity(ws: Workspace) -> list[dict[str, Any]]:
             back = vals + [float(v) for v in ex["v"] if v is not None]
             add(f"Excluded years put back ({', '.join(str(y) for y in ex.get('year') or [])})",
                 _refit_q(back, t, refit), len(back), basis)
+    quality = quality_result if quality_result is not None else quality_sensitivity(ws)
+    if quality.get("status") == "available":
+        rows.append({**quality["rows"][1], "quality_digest": quality["quality_digest"],
+                     "record_artifact": quality["record_artifact"],
+                     "record_sha256": quality["record_sha256"]})
     return rows
 
 
@@ -517,8 +582,9 @@ def view(ws: Workspace) -> dict[str, Any]:
     sign-off, as plain JSON."""
     style = ws.house_style or {}
     rows = []
+    quality = quality_sensitivity(ws)
     try:
-        rows = sensitivity(ws)
+        rows = sensitivity(ws, quality_result=quality)
     except Exception:  # noqa: BLE001 - the panel draws without it
         rows = []
     unit = None
@@ -531,6 +597,7 @@ def view(ws: Workspace) -> dict[str, Any]:
     return {
         "levers": levers(ws),
         "sensitivity": [{**r, "value": round(float(r["value"]), 4)} for r in rows],
+        "quality_sensitivity": quality,
         "unit": unit,
         "revisions": list(state.get("revisions") or []),
         "comments": list(state.get("comments") or []),

@@ -334,7 +334,7 @@ print(balance["irrigation_mm"].sum())             # total irrigation applied (mm
 print(int(balance["irrigation_trigger"].sum()))   # number of deficit days
 ```
 
-Notebook tutorial: [agricultural water demand and irrigation scheduling](notebooks/07_agricultural_water_demand.ipynb).
+Notebook tutorials: [agricultural water demand and irrigation scheduling](notebooks/07_agricultural_water_demand.ipynb) and [groundwater recharge from GRACE anomalies](notebooks/09_groundwater_recharge.ipynb).
 
 ### 5. AI methodology recommender
 
@@ -481,7 +481,7 @@ Run `aquascope --help` for the full command list.
 - 🌏 **Asia-Pacific** — Taiwan MOENV / WRA / CWA / Civil IoT / DataGov, Korea WAMIS, India WRIS, Australia BOM
 - 🌐 **Global** — GEMStat (170 countries), UN SDG 6, OpenMeteo, FAO AQUASTAT, FAO WaPOR, GRDC (river discharge)
 
-Full details, endpoints, and API-key requirements: [docs/data_sources.md](docs/data_sources.md). Want to add your country's water service? See [adding a data source](docs/guides/adding_data_source.md).
+Full details, endpoints, and API-key requirements: [docs/data_sources.md](docs/data_sources.md). Want to add your country's water service? See [adding a data source](docs/guides/adding_data_source.md), or [publish a collector as its own pip package](docs/guides/publishing_a_plugin.md) and AquaScope will discover it through the `aquascope.collectors` entry-point group.
 
 ---
 
@@ -513,6 +513,7 @@ Full details, endpoints, and API-key requirements: [docs/data_sources.md](docs/d
 | [Forecast verification](docs/forecast-verification.md) | Issued forecasts scored against the gauge: median log error, CRPS, hit rate, and why the pair counts matter |
 | [Archive layout](docs/archive-layout.md) | The Archive as a contract: every prefix, its files, columns, units, cadence, licence and the workflow that writes it |
 | [AquaScope Bench](docs/hydrogym.md) | Hydrology agents scored on real sites: task outcomes, plan quality against expert plans, and the report the user receives |
+| [Publishing a collector plugin](docs/guides/publishing_a_plugin.md) | Ship a collector in its own pip package, with a working SMHI example in `examples/plugin-template/` |
 | [Integration guides](docs/integration_guides/) | xarray, QGIS, R interoperability |
 | [Contributing](CONTRIBUTING.md) | How to add a data source, methodology, or test |
 
@@ -540,7 +541,7 @@ New contributor? These [`good first issue`](https://github.com/Rekin226/aquascop
 | 📈 **Methodologies** | [SPEI drought index](https://github.com/Rekin226/aquascope/issues/23) · [Budyko framework](https://github.com/Rekin226/aquascope/issues/24) |
 | 📊 **Visualization** | [interactive Plotly hydrograph](https://github.com/Rekin226/aquascope/issues/25) · [double-mass curve](https://github.com/Rekin226/aquascope/issues/26) |
 | 💻 **CLI** | `--output` to JSON/CSV · [shell completion](https://github.com/Rekin226/aquascope/issues/28) |
-| 📚 **Docs & tutorials** | [Colab/Binder badges](https://github.com/Rekin226/aquascope/issues/29) · [groundwater notebook](https://github.com/Rekin226/aquascope/issues/30) · [agri irrigation notebook](https://github.com/Rekin226/aquascope/issues/6) · [translate the docs (zh/fr/ja)](https://github.com/Rekin226/aquascope/issues/31) |
+| 📚 **Docs & tutorials** | [Colab/Binder badges](https://github.com/Rekin226/aquascope/issues/29) · [agri irrigation notebook](https://github.com/Rekin226/aquascope/issues/6) · [translate the docs (zh/fr/ja)](https://github.com/Rekin226/aquascope/issues/31) |
 | 🧪 **Code quality & tests** | [type annotations](https://github.com/Rekin226/aquascope/issues/32) |
 
 Browse the [full issue list](https://github.com/Rekin226/aquascope/issues) or vote on what to build next in [Discussions → Ideas](https://github.com/Rekin226/aquascope/discussions/categories/ideas).
@@ -640,7 +641,7 @@ If you use AquaScope in your research, please cite:
   author  = {Ouédraogo, Abdoul Rachid},
   year    = {2026},
   url     = {https://github.com/Rekin226/aquascope},
-  version = {1.5.0},
+  version = {1.6.0},
   doi     = {10.5281/zenodo.21903143},
   license = {MIT}
 }

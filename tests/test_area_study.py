@@ -151,6 +151,14 @@ def test_study_area_reports_a_failed_live_fetch_without_sinking():
     assert res["summary"]["n_studied"] == 2
 
 
+def test_site_trend_counts_years_excluded_for_low_coverage():
+    days = pd.date_range("2000-01-01", "2019-12-31", freq="D")
+    days = days[(days.year % 2 == 0) | (days.month <= 6)]
+    summary = aa.site_summary(pd.Series(30.0 - (days.year - 2000), index=days))
+    assert summary["n_amax"] == 10
+    assert summary["sens_slope_per_year"] == pytest.approx(-1.0)
+
+
 def test_upward_trends_show_in_the_field():
     stations = [_station(i) for i in range(6)]
 

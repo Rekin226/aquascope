@@ -6,6 +6,7 @@ All notable changes to AquaScope are documented here.
      afterwards, and tests/test_docs_counts.py does not check this file. See #453. -->
 
 ## [Unreleased]
+- **Annual trends**: use calendar years for Sen's slope in change-point studies, area summaries and drought temperature trends so missing years do not shorten the time between observations.
 
 ### Added
 - Calibrate GR5J/GR6J, including CemaNeige forcing, with model-specific transformed search ranges while retaining GR4J as the default (#311).
@@ -14,7 +15,6 @@ All notable changes to AquaScope are documented here.
 
 ### Fixed
 - Keep constant hydrological scoring domains undefined and reject invalid calibration objectives before returning fitted parameters.
-- Use calendar years for Sen's slope in change-point studies, area summaries and drought temperature trends so missing years do not shorten the time between observations.
 - **Groundwater CLI date parsing**: correctly read dated well-level CSV files for groundwater analyses, with regression tests covering the fix.
 - Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
 - **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.

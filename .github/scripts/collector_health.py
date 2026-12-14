@@ -116,6 +116,10 @@ PROBES: dict[str, Probe] = {
         requires=("ANA_HIDROWEB_IDENTIFICADOR", "ANA_HIDROWEB_SENHA"),
         note="needs the ANA Hidroweb credentials",
     ),
+    "brazil_ana_rnqa": Probe(
+        kwargs={"parameters": ["DO"], "max_items": 5},
+        note="public SNIRH FeatureServer, no key; undocumented endpoint, ANA has not confirmed it is supported",
+    ),
     # --- Europe --------------------------------------------------------------
     "uk_ea": Probe(
         # `station` is the EA's own GUID, not the WISKI id; daily readings over

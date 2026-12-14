@@ -52,6 +52,9 @@ repeated index labels and sub-daily records intact. No stable name was removed o
 Thanks to Duo-ee for their work this cycle.
 
 ### Added
+- **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH
+  `Indicadores_Qualidade` FeatureServer, pages each layer, and unpivots the wide `MED_/MIN_/MAX_YYYY` columns into
+  `WaterQualityAnnualSummary` rows for DO, BOD, turbidity, total phosphorus, E. coli and IQA. No key is needed.     
 - **GR5J daily simulator** (#311): a daily GR5J model with a comparison of its discharge and state traces against an
   independent airGR reference.
 - **SWOT water levels in the Explorer** (#788): an opt-in table on the River tab for the New Zealand pilot

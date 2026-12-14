@@ -7,6 +7,11 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+### Added
+- **Measured gauge flow reader for Flood It** (#868): the browser worker can read a gauge's discharge from the
+  AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
+  in m³/s for the existing flood-series path.
+
 ## [1.6.0] - 2026-12-13
 
 Collector plugins and the GR model family. A collector published in its own pip package is now discovered through an

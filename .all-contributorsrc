@@ -449,6 +449,17 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "Mohith-Kumar28",
+      "name": "Mohith-Kumar28",
+      "avatar_url": "https://avatars.githubusercontent.com/u/83702382?v=4",
+      "profile": "https://github.com/Mohith-Kumar28",
+      "contributions": [
+        "code",
+        "test",
+        "bug"
+      ]
     }
   ],
   "commitType": "docs"

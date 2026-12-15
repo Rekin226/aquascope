@@ -15,6 +15,9 @@ All notable changes to AquaScope are documented here.
   AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
   in m³/s for the existing flood-series path.
 
+### Fixed
+- **CLI `--output` writes strict JSON when a value is missing.** `NaN` and `Infinity` are not JSON numbers, yet a table with a gap, or a result whose statistic is undefined for the data, wrote those bare tokens, and the file then failed in strict parsers (`JSON.parse`, `json.loads` with `parse_constant`). Missing values become `null`, which is the same rule the rest of the project already holds itself to with `allow_nan=False`. CSV output is unchanged.
+
 ## [1.6.0] - 2026-12-13
 
 Collector plugins and the GR model family. A collector published in its own pip package is now discovered through an

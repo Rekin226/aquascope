@@ -70,7 +70,9 @@
       "contributions": [
         "plugin",
         "code",
-        "test"
+        "test",
+        "data",
+        "doc"
       ]
     },
     {

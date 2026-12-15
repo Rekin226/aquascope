@@ -11,6 +11,9 @@ All notable changes to AquaScope are documented here.
 - **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH
   `Indicadores_Qualidade` FeatureServer, pages each layer, and unpivots the wide `MED_/MIN_/MAX_YYYY` columns into
   `WaterQualityAnnualSummary` rows for DO, BOD, turbidity, total phosphorus, E. coli and IQA. No key is needed.
+- **Measured gauge flow reader for Flood It** (#868): the browser worker can read a gauge's discharge from the
+  AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
+  in m³/s for the existing flood-series path.
 
 ### Fixed
 - **CLI `--output` writes strict JSON when a value is missing.** `NaN` and `Infinity` are not JSON numbers, yet a table with a gap, or a result whose statistic is undefined for the data, wrote those bare tokens, and the file then failed in strict parsers (`JSON.parse`, `json.loads` with `parse_constant`). Missing values become `null`, which is the same rule the rest of the project already holds itself to with `allow_nan=False`. CSV output is unchanged.

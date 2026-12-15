@@ -1,6 +1,6 @@
 # Data Sources
 
-AquaScope ships **37 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
+AquaScope ships **39 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
 
 Most sources emit point observations and share the unified `water_data` schema (`WaterQualitySample`, `WaterLevelReading`, `ReservoirStatus`). Three aggregate/gridded sources use purpose-built record types that match their data shape: **FAO AQUASTAT** returns country-level `AquastatRecord`, **UN SDG 6** returns `SDG6Indicator`, and **FAO WaPOR** returns gridded `WaPORObservation`.
 
@@ -50,7 +50,7 @@ To request a new source, open an [issue](https://github.com/Rekin226/aquascope/i
 | [Taiwan MOENV](https://data.moenv.gov.tw) | `taiwan_moenv` | Taiwan | River / tap water quality, RPI | REST | ✅ |
 | [Taiwan WRA water level](https://opendata.wra.gov.tw) | `taiwan_wra_level` | Taiwan | River and canal water level | REST | ✅ |
 | [Taiwan WRA reservoirs](https://opendata.wra.gov.tw) | `taiwan_wra_reservoir` | Taiwan | Reservoir storage, inflow, release | REST | ✅ |
-| [Taiwan Civil IoT](https://sta.ci.taiwan.gov.tw) | `taiwan_civil_iot` | Taiwan | Real-time sensors (level, flow, rain) | SensorThings | ✅ |
+| [Taiwan Civil IoT](https://sta.colife.org.tw) | `taiwan_civil_iot` | Taiwan | Real-time sensors (level, flow, rain) | SensorThings | ✅ |
 | [Taiwan WRA FHY](https://fhy.wra.gov.tw) | `taiwan_wra_fhy` | Taiwan | Real-time water level, rainfall, discharge | REST | ✅ |
 | [Taiwan WRA IoT](https://iot.wra.gov.tw) | `taiwan_wra_iot` | Taiwan | Groundwater level, rainfall accumulation | REST | ✅ |
 | [Taiwan data.gov.tw](https://data.gov.tw) | `taiwan_datagov` | Taiwan | Real-time river + groundwater level | REST | ✅ |
@@ -71,13 +71,15 @@ To request a new source, open an [issue](https://github.com/Rekin226/aquascope/i
 | [OpenHi.net](https://openhi.net) | `greece_openhi` | Greece | Live 15-min discharge, stage, rainfall, climate, water quality | Enhydris 3 REST | ✅ |
 | [Greece Hydroscope](https://hydroscope.gr) | `greece_hydroscope` | Greece | Daily river stage, monthly discharge, rainfall (1904-2019) | Enhydris REST | ✅ |
 | [IMGW-PIB](https://danepubliczne.imgw.pl) | `poland_imgw` | Poland | Daily stage and discharge from 1951, live network state with alarm and warning stages, water temperature | REST + zipped CSV archive | ✅ |
-| [Japan MLIT](https://www.mlit.go.jp) | `japan_mlit` | Japan | Hydrometeorology, river observations | REST | ✅ |
+| [Japan MLIT](https://www1.river.go.jp/) | `japan_mlit` | Japan | Not offered: the Water Information Database disallows `/water-inf-app/` for every crawler and points programmatic users at the paid 水防災オープンデータ service | — | ❌ |
 | [Korea WAMIS](https://www.wamis.go.kr) | `korea_wamis` | Korea | Hydrology, dam operations | REST | ✅ |
 | [India WRIS](https://indiawris.gov.in) | `india_wris` | India | River water level | REST | ✅ |
 | [GRDC](https://zenodo.org/records/19126732) | `grdc` | Global | River discharge (in-situ gauges + RSEG satellite) | Zenodo / Dataverse | ✅ |
+| [Canada HYDAT](https://api.weather.gc.ca/collections/hydrometric-daily-mean) | `canada_hydat` | Canada | Historical daily mean discharge | OGC API | ✅ |
 | [CAMELS-CL](https://www.cr2.cl/camels-cl/) | `camels_cl` | Chile | Daily observed streamflow, catchment attributes | ZIP / CSV | ✅ |
 | [CAMELS-BR](https://doi.org/10.5281/zenodo.3709337) | `camels_br` | Brazil | Daily observed streamflow, catchment attributes | ZIP / CSV | ✅ |
 | [ANA Hidroweb](https://www.snirh.gov.br/hidroweb/) | `brazil_ana` | Brazil | Telemetric streamflow, stage, rainfall | REST | ✅ |
+| [ANA RNQA water quality](https://qualidadedaagua.ana.gov.br/) | `brazil_ana_rnqa` | Brazil | Annual mean/min/max of DO, BOD, turbidity, total phosphorus, E. coli, IQA | REST | ✅ |
 | [Ireland OPW](https://waterlevel.ie) | `ireland_opw` | Ireland | River / lake water level (15-min resolution) | GeoJSON / CSV | ✅ |
 | [Environment Agency (England)](https://environment.data.gov.uk) | `uk_ea` | England (UK) | River and groundwater levels, river flow, rainfall data | REST | ✅ |
 | [BOM Water Data Online](http://www.bom.gov.au/waterdata/) | `bom` | Australia | Streamflow, water level, storage, groundwater level | KISTERS WISKI (KiWIS) | ✅ |
@@ -95,8 +97,8 @@ What each agency publishes about the quality of a single observation, and whethe
 | `usgs` | `approval_status`, `qualifier` | `approval_status`: `Approved` (review completed, approved for publication) or `Provisional` (subject to revision). `qualifier`: qualifiers on the observation, "for instance if a sensor may have been impacted by ice or if values were estimated"; no list of codes is published. Responses carry a list, e.g. `["ESTIMATED"]` or `["ESTIMATED", "ICE"]` | [OGC API daily queryables](https://api.waterdata.usgs.gov/ogcapi/v1/collections/daily/queryables?f=json), [provisional data statement](https://waterdata.usgs.gov/provisional-data-statement/) | yes |
 | `uk_ea` | `quality`, `completeness`, `valid` / `invalid` / `missing`, `qcode` | `quality`: `Good`, `Estimated`, `Suspect`, `Unchecked`, `Missing` (listed without definitions; a `Missing` reading has no value). `completeness`: `Complete` / `Incomplete`, "whether the value is based on complete data or not". `valid` / `invalid` / `missing`: the share of the sub-daily points behind an aggregate (e.g. a daily mean) that were valid, invalid or missing (see the note on units below). `qcode`: "other qualifiers for this reading", e.g. `Edited`, `WithinRating`, `NoRating`, `BeyondUpperLimit`, `Dry`, `Snow`, `Trace` (names only, no definitions) | [Hydrology API reference](https://environment.data.gov.uk/hydrology/doc/reference) | partly: not `qcode` |
 | `aquastat` | `Symbol`, `IsAggregate` | `Symbol`: `A` (official), `I` (imputed), `E` (estimate), `X` (export), `W` (WaPOR) — the agency's own note on how a value was produced. `IsAggregate`: whether the row is an aggregate rather than a single country. The retired FAOSTAT endpoint ([#167](https://github.com/Rekin226/aquascope/issues/167)) is replaced by the AQUASTAT portal export, which carries both columns | [AQUASTAT bulk export](https://data.apps.fao.org/aquastat/) | no |
-| `japan_mlit` | unknown | Endpoint unavailable: `http://www1.river.go.jp/cgi-bin/SrchWaterLevel` returns 404 ([#168](https://github.com/Rekin226/aquascope/issues/168)), so the quality metadata could not be verified | not verified | no |
-| `taiwan_civil_iot` | unknown | Endpoint unavailable: with TLS verification on, the certificate served for `sta.ci.taiwan.gov.tw` fails hostname verification ([#176](https://github.com/Rekin226/aquascope/issues/176) also reports timeouts), so the quality metadata could not be verified | not verified | no |
+| `japan_mlit` | `属性`, `暫定フラグ` | `属性`: `0` 有効, `1` 欠測, `2` 推定値, `3` 閉局, `8` 工事中水位 — the agency's own legend, quoted from the `凡例.txt` served beside every export. `暫定フラグ`: `*` marks a 暫定値 (provisional reading); a confirmed value carries an empty cell. The export also writes `-9999` for a missing reading and `24:00` for the midnight that closes a day | [Water Information System](https://www1.river.go.jp/) | yes |
+| `taiwan_civil_iot` | unknown | Endpoint moved from `sta.ci.taiwan.gov.tw` to `sta.colife.org.tw` ([#176](https://github.com/Rekin226/aquascope/issues/176)); the quality metadata of the new endpoint has not been surveyed yet | not verified | no |
 
 Notes, checked on 2026-10-22:
 
@@ -124,7 +126,7 @@ Notes, checked on 2026-10-22:
 | EU WFD | No | Open access |
 | Hub'Eau | No | Open access |
 | PEGELONLINE | No | Open access |
-| Japan MLIT / Korea WAMIS | No | Open access |
+| Japan MLIT / Korea WAMIS | No | Open access; Japan MLIT is not read because its robots.txt disallows the data path |
 | South Africa DWS | No | Open access; provider backend availability varies |
 | CAMELS-CL | No | Open access |
 | CAMELS-BR | No | Open access via Zenodo |
@@ -394,3 +396,19 @@ From the CLI:
 aquascope collect --source brazil_ana --station-ids 15400000
 ```
 
+## ANA RNQA water quality (Brazil)
+
+- **Source type:** `brazil_ana_rnqa`
+- **Coverage:** Brazil — annual mean, minimum and maximum of dissolved oxygen, BOD, turbidity, total phosphorus, *E. coli* and the IQA index at the national water-quality network's stations, 1978–2021 (*E. coli* to 2020)
+- **Collector:** `aquascope.collectors.brazil_ana_rnqa.BrazilANARNQACollector`
+- **Auth:** None. The data is served by the public SNIRH ArcGIS FeatureServer `SPR/Indicadores_Qualidade_v31072023`, which backs https://qualidadedaagua.ana.gov.br/. The endpoint is undocumented and ANA has not confirmed it is supported or stable.
+- **Output:** `WaterQualityAnnualSummary`, one row per station, parameter and year. These are yearly aggregates, not individual samples, so they are deliberately not `WaterQualitySample`, and the WHO screen and WQI indices do not read them. Sample-level RNQA results are only available through the credentialed HidroWebService.
+- **Notes:** layers are paged with `resultOffset`, 100 rows at a time with a 120 s read timeout, because a full 1000-row page of these wide rows can time out; a full pull of one layer takes several minutes (dissolved oxygen: about 41,500 records for 4,770 stations in roughly 7 minutes). Station codes such as `88027000 ou GER69` keep the first code as `station_id` and the rest in `alt_ids`. IQA has no unit. Values are passed through as ANA publishes them, with no quality filtering: in the DO layer, 44 of about 41,500 records exceed 20 mg/L (up to 144.2), which looks like entry errors at a few dozen stations (mostly 2018–2021), so screen the statistics before relying on extremes.
+
+**Usage:**
+```python
+from aquascope.collectors import BrazilANARNQACollector
+
+collector = BrazilANARNQACollector()
+summaries = collector.collect(parameters=["DO", "IQA"], station_ids=["88045000"])
+```

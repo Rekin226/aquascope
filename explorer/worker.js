@@ -11,7 +11,7 @@ let ready = null;
 // network without them: a place's context layers, a click's river snap and the quick forecast. Several run at
 // once, so those reads no longer queue behind the main worker's record, one sync request after another.
 let lite = false;
-const LITE_TYPES = new Set(["context", "river", "now", "map_command", "scout", "map_explain", "mesh_review",
+const LITE_TYPES = new Set(["hydrocron", "context", "river", "now", "map_command", "scout", "map_explain", "mesh_review",
   "whatif_words", "flood_exposure"]);
 
 function post(type, extra = {}) { self.postMessage({ type, ...extra }); }
@@ -175,7 +175,8 @@ _k = json.loads(${payload})
 _same = (_STORE.get("source"), str(_STORE.get("station_id"))) == (_k.get("source"), str(_k.get("station_id")))
 _res = _ev.model_skill(_k.get("source"), _k.get("station_id"), series=_STORE.get("series") if _same else None,
                        lat=_k.get("lat"), lon=_k.get("lon"), area_km2=_k.get("area_km2"),
-                       published=_k.get("published") or [], include_series=True)
+                       published=_k.get("published") or [], include_series=True,
+                       verified=_k.get("verified") or [])
 json.dumps(_res, default=str)
 `;
   const out = await pyodide.runPythonAsync(code);
@@ -713,6 +714,8 @@ def _studio_dispatch(a, on_event, on_artifact, store):
     if op == "add_table":
         return _studio_reply(s, s.add_table(str(a.get("name") or "table"), str(a.get("csv") or "")))
     if op == "say":
+        if a.get("reservoir_routing") is not None and s.ws.brief.playbook == "flood_risk":
+            s.ws.brief.intake["reservoir_routing"] = a["reservoir_routing"]
         for _name, _csv in (a.get("tables") or {}).items():
             s.add_table(str(_name), str(_csv))
         return _studio_reply(s, _studio_say(s, str(a.get("text") or ""), _proposed(a)))
@@ -847,6 +850,13 @@ json.dumps(studio_table(_a["name"], _a["data"]), default=str)
   // A run draws figures and, at the end, the documents; narrate rewrites the
   // report and remakes the documents with the new prose.
   if (args.op === "approve" || args.op === "follow_up" || args.op === "narrate") {
+    await maximaCodec(args.workspace?.brief?.intake?.route_flood);
+    await maximaCodec(args.workspace?.brief?.intake?.reservoir_routing);
+    // Planning reads all reach curves, including for an explicit flow.
+    if (args.workspace?.brief?.intake?.flood_inundation ||
+        args.workspace?.study?.steps?.some((step) => step.tool === "flood_inundation")) {
+      await maximaCodec({ return_period: 100 });
+    }
     await ensurePlotting(id);
     await ensureDocs(id);
   }
@@ -1747,7 +1757,8 @@ json.dumps(_out, default=str)
 // op "plan" finds the window, the reaches and their flows (kept here for the next ops); op "prepare" takes the
 // window's terrain (a Float32Array the page read from the Terrarium tiles) and returns the grid the GPU or the
 // fallback worker floods: the burnt bed and Manning's n as Float32Arrays, the inflows, the edges and the words;
-// op "forecast" and op "routed" return a hydrograph at the clicked reach. Levees and breaches (#663): "prepare" takes
+// op "forecast", op "gauge" and op "routed" return a hydrograph at the clicked reach. "gauge" reads measured
+// discharge from the Archive first, then its agency fallback. Levees and breaches (#663): "prepare" takes
 // the drawn lines as edits (aquascope.floodsim.edit_grid) and returns the edited terrain; op "profile" gives the
 // ground and the flood level along a line and the crest the code suggests (levee_profile, z: the run's largest
 // depth); op "exposure" counts what gets flooded before and after (compare_exposure, z: the two depths over the
@@ -1807,13 +1818,17 @@ try:
         _out = {"ok": True, **_fs.compare_exposure(_g, _two[0], _two[1], _k["read"])}
     elif _a["op"] == "forecast":
         _out = {"ok": True, **_fs.forecast_series(int(_k["river_id"]))}
+    elif _a["op"] == "gauge":
+        _out = {"ok": True, **_fs.gauge_flow_series(
+            str(_k["source"]), str(_k["station_id"]), name=_k.get("name"), start=_k.get("start"),
+            end=_k.get("end"), period_start=_k.get("period_start"), years=_k.get("years"))}
     elif _a["op"] == "routed":
         _p = _FS[str(_k["river_id"])]
         _out = {"ok": True, **_fs.routed_series(_p, float(_k.get("return_period") or 100),
                                                 duration_h=float(_k.get("duration_h") or 24))}
     else:
         _out = {"ok": False, "error": "unknown op"}
-except (ValueError, RuntimeError, LookupError, TypeError, KeyError, ImportError) as exc:
+except (ValueError, RuntimeError, LookupError, TypeError, KeyError, ImportError, OSError) as exc:
     _out = {"ok": False, "error": str(exc)}
 _fs_z = None
 json.dumps(_out, default=str)
@@ -1929,6 +1944,34 @@ json.dumps(_out, default=str)
   post("result", { id, result: JSON.parse(out) });
 }
 
+// Hydrocron transport and decoding live in the shared package, including in a light worker.
+async function hydrocron({ id, ...args }) {
+  delete args.type;
+  const code = (k) => `
+import json
+from js import __aqCall
+from aquascope.hydrocron import swot_observations
+_a = json.loads(__aqCall(${k}, "args"))
+json.dumps(swot_observations(**_a), allow_nan=False)
+`;
+  const out = await runPy({ args: JSON.stringify(args) }, code);
+  post("result", { id, result: JSON.parse(out) });
+}
+
+// Archive package initialization requires pandas, so lookup uses the full worker.
+async function swotReach({ id, river_id }) {
+  const code = (k) => `
+import json
+from js import __aqCall
+from aquascope.archive.swot_crosswalk import lookup_swot_reach
+_a = json.loads(__aqCall(${k}, "args"))
+_r = lookup_swot_reach(_a["river_id"])
+json.dumps({"status": _r["status"], "sword_id": _r["sword_id"]}, allow_nan=False)
+`;
+  const out = await runPy({ args: JSON.stringify({ river_id }) }, code);
+  post("result", { id, result: JSON.parse(out) });
+}
+
 self.onmessage = async (e) => {
   const m = e.data;
   try {
@@ -1938,6 +1981,8 @@ self.onmessage = async (e) => {
     if (m.type === "analyze") return await analyze(m);
     if (m.type === "anywhere") return await anywhere(m);
     if (m.type === "river") return await river(m);
+    if (m.type === "hydrocron") return await hydrocron(m);
+    if (m.type === "swot_reach") return await swotReach(m);
     if (m.type === "evidence") return await evidence(m);
     if (m.type === "now") return await nowNext(m);
     if (m.type === "assess") return await assess(m);

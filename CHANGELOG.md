@@ -7,14 +7,229 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
-### Changed
-- **`india_wris` licence audit** (#207): keep `license="unknown"` and `redistributable=False` after reading the first-party terms — [NWIC's copyright policy](https://nwic.gov.in/copyrightpolicy) forbids reproducing the site's contents without permission, and the Hydro-Meteorological Data Dissemination Policy, 2018 (§6.1, §6.3) guarantees only free download and acknowledgement — and replace the "terms not yet verified" attribution with India-WRIS and the Ministry of Jal Shakti.
+### Added
+- **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH
+  `Indicadores_Qualidade` FeatureServer, pages each layer, and unpivots the wide `MED_/MIN_/MAX_YYYY` columns into
+  `WaterQualityAnnualSummary` rows for DO, BOD, turbidity, total phosphorus, E. coli and IQA. No key is needed.
+- **Measured gauge flow reader for Flood It** (#868): the browser worker can read a gauge's discharge from the
+  AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
+  in m³/s for the existing flood-series path.
 
 ### Fixed
 - **WQP accepts a postal state code** (#754): `fetch_raw(state_code=...)` now normalises `"RI"`, `"44"` and `"US:44"` to the `US:NN` form the portal requires, and an unrecognised value raises a `ValueError` naming the accepted forms instead of being forwarded and answered with a bare HTTP 400.
+- **CLI `--output` writes strict JSON when a value is missing.** `NaN` and `Infinity` are not JSON numbers, yet a table with a gap, or a result whose statistic is undefined for the data, wrote those bare tokens, and the file then failed in strict parsers (`JSON.parse`, `json.loads` with `parse_constant`). Missing values become `null`, which is the same rule the rest of the project already holds itself to with `allow_nan=False`. CSV output is unchanged.
+
+## [1.6.0] - 2026-12-13
+
+Collector plugins and the GR model family. A collector published in its own pip package is now discovered through an
+entry-point group, with a guide and a working example to copy. GR5J and GR6J can be calibrated like GR4J, and a daily
+GR6J simulator is checked against an independent airGR reference. A groundwater recharge tutorial joins the notebooks,
+and the groundwater CLI now reads dated well-level files correctly. No stable name was removed or renamed.
+
+### Added
+- **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the
+  `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use
+  it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.
+- **A guide and an example for collector plugins** (#55): `docs/guides/publishing_a_plugin.md` explains how to publish a
+  collector in its own pip package, and `examples/plugin-template/` is a working plugin for the SMHI discharge API
+  (Sweden) to copy. `tests/test_example_plugin.py` keeps the example in line with the plugin contract.
+- **GR5J and GR6J calibration** (#311): calibrate GR5J and GR6J, including CemaNeige forcing, with model-specific
+  transformed search ranges. GR4J stays the default.
+- **GR6J daily simulator** (#311): a daily GR6J rainfall-runoff model with an exponential store and signed exchange
+  traces, checked against an independent airGR reference.
+- **Groundwater recharge tutorial**: a reproducible notebook covering GRACE water-storage anomalies, water-table
+  fluctuation recharge estimation, aquifer hydraulics with the Theis model, and groundwater trends.
+- **`WaterQualityAnnualSummary` schema** (#346): for sources that publish only yearly mean, min and max per station and
+  parameter (first user: Brazil ANA RNQA). It is kept apart from `WaterQualitySample`, so the WHO screen and WQI code
+  never read an annual mean as a single reading.
+- **A regression test for the weekly harvest's two silent failures** (#449, after #603):
+  `tests/test_ci/test_harvest_publish.py` reads `harvest.yml` and fails when a step before the publish loses
+  `continue-on-error` (a timeout would again skip the publish, as on 2026-09-21), or when "Fail when a scheduled run
+  published nothing" stops running on `always()`, stops being limited to scheduled runs with a token, stops treating a
+  skipped publish as not published, or no longer exits 1.
+
+### Fixed
+- **Groundwater CLI date parsing**: dated well-level CSV files are now read correctly for groundwater analyses, with
+  regression tests covering the fix.
+- **Hydrological scoring domains**: constant scoring domains stay undefined, and invalid calibration objectives are
+  rejected before fitted parameters are returned.
+
+## [1.5.0] - 2026-12-06
+
+Satellite water levels and a second rainfall-runoff model. A daily GR5J simulator joins GR4J and is checked
+against an independent airGR reference, and the Explorer River tab can show SWOT water levels for the New
+Zealand pilot, backed by a shared keyless Hydrocron client and a GEOGLOWS-to-SWORD crosswalk. Deployments can
+name a snapped river reach from OpenStreetMap, and a run of data-cleaning fixes keeps missing observations,
+repeated index labels and sub-daily records intact. No stable name was removed or renamed.
+Thanks to Duo-ee for their work this cycle.
+
+### Added
+- **GR5J daily simulator** (#311): a daily GR5J model with a comparison of its discharge and state traces against an
+  independent airGR reference.
+- **SWOT water levels in the Explorer** (#788): an opt-in table on the River tab for the New Zealand pilot
+  crosswalk, with observation dates and raw quality flags.
+- **A shared Hydrocron client** (#788): a keyless reader for SWOT river and lake observations with dates, quality
+  flags and units, cached HTTP, an Explorer worker entry point and recorded-response tests.
+- **New Zealand GEOGLOWS-to-SWORD crosswalk** (#788): a versioned screening crosswalk you can build and read, with
+  candidate evidence, pinned inputs and an opt-in Archive publication workflow.
+- **River reach names** (#721): deployments can configure Overpass to find a named OpenStreetMap waterway near a
+  snapped reach. The card displays its fallback immediately, reuses successful lookups, and links to OpenStreetMap
+  attribution.
+
+### Changed
+- **Quality reports for sub-daily stations**: stations sampled more than once per day now report outages using the
+  observed cadence, with gaps of at least one full day.
+- **Daily preprocessing** computes daily means for a table without station or parameter columns.
+
+### Fixed
+- **Missing values in the Workbench and Analyst**: previews and Python results serialize pandas nullable values and
+  missing timestamps as JSON null.
+- **Hargreaves evapotranspiration** stays at or above zero on very cold days.
+- **Outlier removal** selects observations by row position, so normal readings that share an index label with an
+  outlier are kept after parameter tables are combined.
+- **Filling missing values** keeps existing numeric observations in rows without a station or parameter key.
+- **Normalization** preserves missing observations in constant or empty parameter groups and handles nullable values.
+- **Cite 1.4.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the
+  Studio deliverables now name v1.4.0's Zenodo DOI (10.5281/zenodo.24654147). v1.3.0's DOI
+  (10.5281/zenodo.24450422) is recorded too, since its follow-up was missed.
+
+## [1.4.0] - 2026-11-29
+
+The Study maps the flood. Flood it now runs as a screening inundation study from the Explorer, CLI or MCP,
+with a georeferenced depth raster checked against JRC GloFAS hazard depth, and flood-risk studies can screen
+a reservoir, export a routed flood wave, compare a land-use change and test the design flood after a shift in
+annual peaks. Canada joins the sources through HYDAT, CemaNeige snowmelt runs by elevation band inside GR4J
+calibration, ungauged-site estimates compare full upstream areas and five against ten donors, and
+`aquascope assess` can read record quality from the Archive on Hugging Face. The README has a Japanese
+quickstart. No stable name was removed or renamed.
+Thanks to Duo-ee, sanchezhenrique, slotadavid and chenyangsu for their work this cycle.
+
+### Added
+- **Flood it as a screening inundation study** (#787): runs from the Explorer, CLI or MCP. The bundle includes a
+  georeferenced peak-depth raster, and the study reports its agreement (CSI, hit rate, false alarm ratio) with
+  JRC CEMS-GloFAS's modelled return-period hazard depth as a consistency check. The flood-risk playbook now maps
+  inundation rather than declining it.
+- **Reservoir attenuation in flood-risk studies**: screen how a drawn reservoir attenuates one flood, with an
+  inflow/outflow CSV, hydrograph and a level-pool solver check against NRCS NEH Example 17-2.
+- **Export the routed flood hydrograph from Study**: hourly added flows at the start and downstream end of a
+  routed flood wave, from the Explorer, CLI and MCP.
+- **Land-use runoff comparison in Study**: runoff and peak flow before and after a land-use change under the same
+  24-hour storm, using the sketchpad's TR-55 calculation, from the Explorer, CLI and MCP, with a screening-grade
+  export.
+- **Design floods after a shift in annual peaks**: Studio flood studies compare the full-record design flood with
+  the same fit after a significant Pettitt change in annual peaks when at least ten usable peaks remain. The Desk
+  and report show the years used and the change in the design flood.
+- **Elevation-band CemaNeige coupled to GR4J**: CemaNeige can partition precipitation and track snow by elevation
+  band before GR4J, and the rainfall-runoff calibrator can fit the four GR4J parameters together with CemaNeige's
+  thermal weighting and melt factor. See the Durance example in the docs.
+- **Canada HYDAT collector** (#18): daily mean discharge from ECCC's MSC GeoMet OGC API, with no API key required.
+- **Record quality from the Archive on Hugging Face, opt-in** (#375, follow-up to #676): `assess_site(archive_hub=True)`,
+  `AQUASCOPE_ARCHIVE_HUB=1` or `aquascope assess --archive-hub` (experimental) reads each counted station's
+  `obs/<variable>/<source>/<station_id>.csv.gz` from the Hugging Face dataset when no local mirror
+  (`AQUASCOPE_ARCHIVE_DIR`) holds it, so the quality half fills without downloading the whole dataset and never
+  calls an agency. A station the Archive does not mirror, a failed read or an unreadable file keeps the
+  metadata-only note, which now says how to turn the Hub read on. Off by default. `aquascope assess` prints each
+  variable's completeness, longest gap, flagged share and change points on its line, and the MCP tool
+  `assess_site` describes the quality fields. The test suite ignores a developer's own `AQUASCOPE_ARCHIVE_DIR`
+  and `AQUASCOPE_ARCHIVE_HUB`.
+- **Five and ten donor catchments for ungauged sites**: similarity transfers compare mean, low (Q95) and high (Q05)
+  flow using five and ten donors. The basins CLI and study report give both estimates and their percentage change.
+- **New Zealand crosswalk benchmark** (#788): [benchmarks/swot_crosswalk.md](benchmarks/swot_crosswalk.md) compares
+  GEOGLOWS reaches with SWOT SWORD river reaches and reports how often their locations and drainage areas agree.
+- **Japanese quickstart**: the README links to a Japanese version covering installation, flood frequency,
+  baseflow and the CLI.
+- **Study dry runs catch unknown tools**: `aquascope run study.yaml --dry-run` flags unknown tools in study steps
+  and fallbacks before execution.
+- **Study manifests record fallbacks**: the tool, arguments, result hash and gate outcomes of each fallback that ran.
+
+### Changed
+- **Donor searches use the full upstream area**: donor searches and flow estimates for an ungauged point compare
+  its full upstream drainage area with the donor gauges. A single BasinATLAS polygon could previously make a large
+  river look like a small basin.
+- **The maize tutorial reports weather-backed demand**: the agricultural water-demand notebook reports the days
+  covered by weather data and separates daily water requirements from irrigation applications triggered by the
+  soil-water balance.
+- **Studio hashes the whole saved result**: the recorded hash now includes station names, inherited units and
+  trend metadata.
+
+### Fixed
+- **Polar latitudes in `extraterrestrial_radiation`**: `-tan(phi) * tan(delta)` is clamped to `[-1, 1]` before
+  `acos`, so stations above the polar circles return midnight-sun and polar-night values instead of raising
+  `ValueError`.
+- **Gauge forecast error factors use the unrounded median**, matching the pooled score. Rounding first could change
+  a gauge's trust rating near a cutoff.
+- **Rerunning a saved study** records skipped steps and removes old results for steps after an explicit stop, so
+  the saved plan, results and manifest describe the same run.
+- **Forecast verification excludes infinite flows** from the sample count. An invalid quantile only removes that
+  row from the probability score.
+- **The forecast archive keeps its published history**: the daily build stops when its published issue index
+  cannot be read and rejects uploads from builds missing previously published dates.
+- **One gauge per reach for forecast records**: on reaches with several gauges, the river card and Floods ahead use
+  the same best-sampled gauge for the raw GEOGLOWS track record, whatever order the Archive returns them in.
+- **Forecast scorecards name the missing leads**: they say which lead times lack a ranking when a gauge has
+  verified forecasts at other leads.
+- **Site assessments count only finite readings** when reporting a station's daily coverage, gaps and quality flags.
+- **Reservoir routing reports peak reduction and delay only when both peaks are captured**. Short runs still show
+  the largest inflow and outflow reached within the simulated hours.
+- **Rescoring saved benchmark plans** preserves other phases and extra evidence in the same JSONL file, checks all
+  inputs before replacing files, and reports an error if multiple inputs share one `--out`.
+- **Station quality reports show the largest gaps at their actual dates**. Multiple parameters recorded at the same
+  time count as one visit when estimating the usual sampling interval.
+
+## [1.3.0] - 2026-11-22
+
+Forecasts scored against the gauge, and drought indices that respect missing months. The daily forecast
+archive now scores every issued GEOGLOWS and GloFAS forecast against the gauge it was made for and publishes
+the scorecard in the Archive, and the map shows each gauge's 30-day track record, with a trust badge on
+Floods ahead. GloFAS is now corrected to the gauge too. SPI, SPEI and drought events no longer bridge
+missing or partial months. A weekly sweep asks every collector for real data, WaPOR v3 reads actual
+observations, Taiwan Civil IoT and MOENV read again, and more sources' licences and attributions were
+checked against their own terms (#473, #207). No stable name was removed or renamed.
+Thanks to Duo-ee, taran-dev4u and Ikaly03 for their work this cycle.
+
+### Added
+- **Score issued forecasts against the gauge** (#785): `aquascope.archive.verify` and `aquascope evidence verify` pair the Archive's issued forecasts with the gauge values in the status snapshots and score each model, raw and corrected separately, per lead day and month: median absolute log10 error, CRPS from the stored quartiles, and hit rate and false alarm ratio above the gauge's 2-year flow. Every row carries its pair count, gauges and dates, and is flagged below a minimum pair count. Writes `verify/forecast_skill.parquet` and `verify/summary.json`. See `docs/forecast-verification.md`.
+- **The forecast scorecard in the Archive** (#785): the daily forecast archive job now scores every issue so far against the gauge right after it issues, and publishes `verify/forecast_skill.parquet`, `verify/summary.json` and a new `verify/manifest.json` with `forecasts/` in the same commit. The scorecard has its own 10-minute budget (`--verify-budget-min`), is only published when every input was read, never costs the day's issue when it fails, and shows up in the forecast job's health record (`verify_rows`, `verify_pairs`, and a note when it failed or was incomplete). See `docs/archive-layout.md`.
+- **The forecast track record on the map** (#785): the river card says, per model, how close the issued forecasts came to the gauge over the last 30 days at 1 to 3 days ahead ("within a factor of 1.8 (84 pairs, 19 Oct to 17 Nov)", or "not enough pairs yet"), a Floods ahead reach shows a trust badge (good, fair, poor or unknown) for its forecast, and the legend explains the badges. The evidence ladder ranks the models at a gauge by verified skill where at least 30 pairs exist, and the new MCP tool `forecast_skill` returns a gauge's scorecard by station or lat/lon. `aquascope evidence verify` also writes each gauge's own record (`verify/forecast_skill_gauges.parquet`); the Explorer reads the Archive's `verify/` prefix and shows nothing until it is published. See `docs/forecast-verification.md`.
+- **HydroGym reference plan for Taichung** (#442): check the observed record behind the drought indices and distinguish the station series from an ERA5 cell before comparing a dry spell with history.
+- **A weekly live sweep of every collector** (#166): `.github/workflows/collector-health.yml` asks each of the 37 sources for the smallest slice of real data it can serve and writes one row per source (OK, EMPTY, FAIL, TIMEOUT or NEEDS_KEY, with the record count and the seconds it took) to the run summary. The weekly harvest only proves that a station catalog still answers; a collector whose data path broke can pass that check while returning nothing. The sweep keeps one rolling `collector-health` issue, opened, updated or closed by the script itself, and the run only fails for a source that should have answered: a missing secret and a source that blocks non-local runners are reported but never red.
+
+### Changed
+- **GloFAS forecasts corrected to the gauge** (#785): the daily forecast archive now applies the same flow-duration correction (`correct_to_gauge`) to GloFAS as to GEOGLOWS, fitted on 10 years of the GloFAS reanalysis at the gauge's cell, so GloFAS rows in `forecasts/issued/` carry corrected values (`*_c`) and their own hindcast KGE. Each record is read from Open-Meteo once, kept under `forecasts/glofas_record/`, and new ones are read within a per-run call budget, so GloFAS rows stay raw at a gauge until its record is in. GloFAS rows no longer repeat the GEOGLOWS correction's KGE.
+- **`wqp` licence audit** (#473): keep `license="US-PD"`, `redistributable=True` and the per-organization caveat in the attribution after reading the first-party terms (checked 2026-11-15): [USGS Copyrights and Credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits) puts USGS-produced data in the U.S. public domain and only *asks* for credit, [EPA disclaimers](https://www.epa.gov/web-policies-and-procedures/epa-disclaimers) put EPA geospatial data in the public domain by default while leaving non-EPA items with their copyright owner, and the [WQP user guide](https://www.waterqualitydata.us/portal_userguide/) recommends a citation format without requiring one, so no verbatim attribution is needed.
+- **`india_wris` licence audit** (#207): keep `license="unknown"` and `redistributable=False` after reading the first-party terms ([NWIC's copyright policy](https://nwic.gov.in/copyrightpolicy) forbids reproducing the site's contents without permission, and the Hydro-Meteorological Data Dissemination Policy, 2018 (§6.1, §6.3) guarantees only free download and acknowledgement), and replace the "terms not yet verified" attribution with India-WRIS and the Ministry of Jal Shakti.
+
+### Fixed
+- **Forecast verification handles zero-flow forecasts**: write an empty scorecard when none of the paired forecasts can be scored in log flow, instead of crashing while sorting the results.
+- **Collector sweep Archive health record**: publish the result of each scheduled sweep when `HF_TOKEN` is configured, including failed sweeps. Manual dispatch still writes only to the run summary.
+- **Read actual WaPOR v3 observations** (#773): use the FAO raster catalog and bounded byte ranges to calculate an area-weighted mean for each requested dekad. RET, AETI and NPP use the same periods, retain their original units and exclude nodata.
+- **Site drought indices exclude partial months at the ends of daily records**: begin and end the monthly gauge and ERA5 inputs at calendar boundaries so the latest SPI and SPEI do not use a month truncated by the fetch window.
+- **SPEI matches precipitation and evapotranspiration by calendar month**: month-start and month-end records can be combined, and the result keeps the precipitation dates.
+- **SPI keeps results when a month cannot be fitted**: leave a calendar month unavailable when its positive precipitation totals are all equal, instead of failing the entire index calculation.
+- **SPI and SPEI skip windows with missing months**: require consecutive calendar months when accumulating precipitation or climatic water balance. A longer timescale with no complete window is unavailable while shorter timescales can still return results.
+- **Drought events stop at missing months**: groundwater, SPI and SPEI event summaries separate below-threshold runs across omitted months or missing index values.
+- **Drought plans verify SPEI coverage**: require enough months with both precipitation and PET, and at least one fitted value for each requested timescale.
+- **Drought reports use each index's own date**: report the latest SPI and SPEI dates per timescale, and leave drought status undetermined when the headline index is unavailable.
+- **Taiwan MOENV reads the river water-quality dataset**: use `WQX_P_01` instead of the air-quality station catalog and parse the sampling timestamp, station identifier and name from its documented fields. The live health check requests just one page of two records.
+- **Record the declaration behind the WRA IoT source** (#473): [the IoT portal's 政府網站資料開放宣告](https://iot.wra.gov.tw/information.jsp) (read 2026-11-16) grants free, non-exclusive, sub-licensable re-use provided the source is stated, and neither it nor the API guide names the Open Government Data License, so `taiwan_wra_iot` now records that declaration instead of `OGDL-Taiwan-1.0` and its attribution carries the notice requirement and the page URL.
+- **Skip publishing incomplete forecast scorecards** (#785): if a manifest-listed issued forecast file is missing or unreadable, keep the published scorecard in place and report the incomplete run in forecast job health.
+- **Pass Brazil ANA and Copernicus credentials to the weekly collector sweep** (#738): map the existing GitHub secrets to the environment variables the probes and collectors read. Without credentials, those probes still report `NEEDS_KEY`.
+- **Say what Colorado DWR's terms require** (#473): the portal's Terms of Service grant no licence and ask applications that use its feed to reproduce the State of Colorado disclaimer, so `colorado_cdss` now carries that disclaimer verbatim in `attribution` while staying `license="unknown"` and non-redistributable.
+- **`greece_openhi` attribution carries the CC BY-SA 4.0 link and the modification notice** (#473): the network's licence page (https://openhi.net/licence/, page modified 2020-05-13, checked 2026-11-16) states "The OpenHi.net data are provided under the Creative Commons Attribution-ShareAlike International 4.0 licence", and its Greek twin (https://openhi.net/licence-el/) states the same, so the licence stays `CC-BY-SA-4.0` and the source stays redistributable; because AquaScope converts units and the Archive folds the 15-minute series to daily values, the attribution now names OpenHi.net and ITIA/NTUA, links the dataset and the licence, and says that the data were modified, as CC BY-SA 4.0 section 3(a)(1) requires.
+- **Carry the OGDL-Taiwan-1.0 Exhibit notice on the four Taiwanese sources** (#473): the licence asks for an explicit attribution statement in the Exhibit's wording plus the licence URL, and voids the grant when it is missing, so `taiwan_datagov`, `taiwan_civil_iot`, `taiwan_cwa` and `taiwan_moenv` now carry it.
+- **`eu_wfd` records the EEA's real terms: CC BY 4.0, attribution required** (#473): the EEA Legal notice (https://www.eea.europa.eu/en/legal-notice, modified 2026-07-02, read 2026-11-15) publishes EEA material under CC BY 4.0, free of charge for commercial and non-commercial re-use, "provided that the EEA is always acknowledged as the original source of the material" and "Such acknowledgment must be included in each copy of the material", and the dataset's own record (https://sdi.eea.europa.eu/catalogue/datahub/api/records/77976729-1aeb-4b61-a673-83db6c6a2ab2) states "License CC-BY 4.0" with "No limitations to public access", so `eu_wfd` now records `CC-BY-4.0` instead of the `EEA-standard-reuse` nickname, stays redistributable, and carries the © European Environment Agency citation with the dataset name instead of only naming the re-use policy.
+- **Record WaPOR's real licence: CC BY-NC-SA 4.0, not CC BY 4.0** (#473): FAO's own WaPOR catalogue record (checked 2026-11-15) names CC BY-NC-SA 4.0 in both the dataset citation and the resource constraints, so `wapor` is no longer marked redistributable, its attribution carries the citation FAO asks for, and the `actual_et` context layer repeats the same licence instead of claiming FAO's commercial terms were unconfirmed.
+- **Taiwan WRA FHY attribution** (#473): quote the statutory Open Government Data License (OGDL-Taiwan-1.0) Exhibit notice naming 經濟部水利署 (WRA, MOEA), release year 2017, and 防災資訊服務網 in `aquascope/registry.py` instead of the generic English placeholder.
+- **Read the singular "cumec" as a cubic metre per second** (#646): the What-if reader, the map-action numbers, the on-device claim check and the Compare and Evidence unit checks accepted "cumecs" but not "cumec", so "half a cumec" was read as a share and a gauge whose unit is "cumec" was treated as not in m3/s.
+- **Windows: the test suite and the archive jobs agree with the Linux runs** (#755). Subprocesses that read `gh`, `git` and node output now decode as UTF-8 instead of the GBK code page; tests read their workflow, JavaScript and JSON fixtures as UTF-8; the job-health runner test keeps `SystemRoot` in its isolated environment; and a zero forecast time budget stops before the first record instead of racing the monotonic clock.
 - **The Explorer's recorded answers stay on the river the question names** (#731). The Kingston recording answered a question about the Thames with the Hogsmill, a tributary a kilometre away, and every check passed it. `assess_site` now returns each gauge's river, `verify` gains a `river_matches_the_question` check, the analyst is told to use a gauge on the named river, the recorder refuses to publish a recording that fails it, and the wrong Kingston recording is retired from the Ask panel.
+- **Say why a repair prompt does not fit the model** (#514, #752): `aquascope.maintenance.repair` refuses an oversized evidence prompt before sending it and turns a provider's 413 into the same explanation, so the health issue records the character count and the larger-window option instead of a raw endpoint error. The pre-check compares the prompt with the model's real context window (`aquascope.ai_engine.providers.context_limit`), not the Analyst's trimming budget, so a 34k-character BOM repair is no longer refused on OpenAI, Groq, Hugging Face or a custom endpoint; an unknown window is left to the endpoint.
 - **Analyst step budget**: a tool call identical to an earlier successful one now reuses that result instead of running again, a failed call is retried when the model asks again, `run_python` can read earlier results as `tool_results`, and `AskResult.exhausted` records a run that used every step without answering (#750).
+- **Japan MLIT is not read** (#168). The Water Information Database's `robots.txt` disallows `/water-inf-app/` for every crawler (`Crawl-delay: 3600`) and its FAQ asks programmatic users to use the paid 水防災オープンデータ service instead, so `JapanMLITCollector.fetch_raw` raises `CollectorError` naming the disallow rather than calling the site; the registry and the catalogue mark the source as not offered. The ZIP and Shift_JIS parsing (four digit prefecture codes, `24:00` rows, `-9999`, the `属性` codes, `暂定フラグ`) stays tested for the day an allowed endpoint appears.
 - **Cite 1.2.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.2.0's Zenodo DOI (10.5281/zenodo.24125206).
+- **Taiwan Civil IoT reads again** (#176). The SensorThings water-resource service moved from `sta.ci.taiwan.gov.tw` to `sta.colife.org.tw`; `taiwan_civil_iot` now uses the new endpoint, and TLS verification is back on (`verify=False` removed), since the new host serves a valid certificate.
+- **BOM names a dead endpoint instead of an empty answer** (#773): `BOMCollector.fetch_raw` caught every failure of its two KiWIS requests, logged a warning and returned `[]`, so the 2026-11-16 live sweep recorded BOM's `503 Service Unavailable` as `EMPTY` ("the call succeeded but returned nothing"). Both requests now raise `CollectorError` carrying the source, URL and HTTP status, the contract #165 and #463 brought to the other collectors; a genuine "No matches." answer still returns an empty list.
+- **Irrigation tutorial runs on Python 3.10 and 3.11**: fix the irrigation event count display and report effective rainfall and net irrigation after computing the irrigation schedule.
 
 ## [1.2.0] - 2026-11-11
 

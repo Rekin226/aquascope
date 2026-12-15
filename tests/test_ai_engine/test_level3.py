@@ -64,6 +64,16 @@ def test_the_result_is_json_serialisable() -> None:
     json.dumps(res.to_dict(), allow_nan=False)     # NaN and Timestamps must already be handled
 
 
+def test_a_snippet_can_return_a_nullable_table_as_strict_json() -> None:
+    df = pd.DataFrame({"q": [1.0, None], "station": ["S", None]})
+
+    res = run_python("result = df.convert_dtypes()", data={"df": df})
+
+    assert res.ok
+    payload = json.loads(json.dumps(res.to_dict(), allow_nan=False))
+    assert payload["result"]["rows"] == [[1, "S"], [None, None]]
+
+
 @pytest.mark.parametrize("code", [
     "import os",
     "import subprocess",

@@ -210,7 +210,7 @@ function chartSvg(res) {
   const lines = c.paths.map((p) => `<path class="st-q rv-${p.role}" d="${p.d}"/>`).join("");
   const ticks = c.ticks.map((t) => `<text x="${t.x}" y="${c.h - 4}" text-anchor="middle">${escapeHtml(t.label)}</text>`).join("");
   const key = c.paths.map((p) => `<span class="st-key rv-${p.role}"><i></i>${p.role === "inflow" ? "Into the lake" : "Out over the spillway"}, ` +
-    `${escapeHtml(flowWords(p.peak_cms))} m³/s</span>`).join("");
+    `up to ${escapeHtml(flowWords(p.peak_cms))} m³/s</span>`).join("");
   return `<svg class="st-chart" viewBox="0 0 ${c.w} ${c.h}" role="img" aria-label="The flow into the lake and out of it, hour by hour">` +
     `<line class="st-axis" x1="${c.pad.l}" x2="${c.w - c.pad.r}" y1="${c.y0}" y2="${c.y0}"/>` +
     `<text x="${c.pad.l - 4}" y="${c.yTop + 4}" text-anchor="end">${escapeHtml(flowWords(c.top))}</text>` +
@@ -282,12 +282,15 @@ async function run({ by = "rules", command = "", label = "" } = {}) {
   tick();
   const timer = setInterval(tick, 1000);
   try {
-    const z = await terrainFor(lake.window);
+    const drawn = lake;
+    const z = await terrainFor(drawn.window);
     stage = "Routing the flood through the lake and on down the river";
-    const res = await call("reservoir", { op: "run", args: { polygon: lake.polygon, window: lake.window, dam: lake.dam, ...args }, z });
+    const res = await call("reservoir", { op: "run", args: { polygon: drawn.polygon, window: drawn.window, dam: drawn.dam, ...args }, z });
     if (my !== running) return res;
     if (!res || !res.ok) throw new Error((res && res.error) || "no answer");
-    showRouted(res, { river_id: lake.dam.river_id, lat: lake.dam.lat, lon: lake.dam.lon, reservoir: true, name: "Reservoir" },
+    const { river_id, lat, lon } = drawn.dam;
+    const study = { lat, lon, scenario: { polygon: drawn.polygon, ...args } };
+    showRouted(res, { river_id, lat, lon, reservoir: true, name: "Reservoir", study },
       { frame: false, label, by, command });
     frameLake();
     say(`Routed in ${Math.round((performance.now() - started) / 1000)} s. The wave plays on the time bar; drag a corner to move the lake.`, "ok");
@@ -363,6 +366,7 @@ export function initReservoir() {
   registerSketchTool({ id: "reservoir", label: "Draw a reservoir", hint: "A lake on a river, and the flood it flattens",
     icon: ICON, run: () => openReservoir() });
   actions.drawReservoir = drawReservoir;
+  actions.reservoirStudyArgs = () => wave?.target?.study ?? null;
   globalThis.__aq = globalThis.__aq || {};
   globalThis.__aq.reservoir = { open: openReservoir, run, frame: frameLake, lake: () => lake, wave: () => wave, other: () => other,
     drawReservoir };

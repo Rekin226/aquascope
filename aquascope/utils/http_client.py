@@ -27,15 +27,20 @@ _dumps = json.dumps
 class _EmscriptenResponse:
     """Just enough of the ``httpx.Response`` surface for CachedHTTPClient."""
 
-    def __init__(self, status_code: int, headers: dict, text: str, url: str):
+    def __init__(self, status_code: int, headers: dict, text: str, url: str, method: str = "GET"):
         self.status_code = status_code
         self.headers = headers
         self.text = text
         self.url = url
+        self.method = method
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
-            raise httpx.TransportError(f"HTTP {self.status_code} for {self.url}")
+            # Retain status, headers and body, just as CPython's httpx does. Callers may
+            # need to distinguish a provider's explicit no-results reply from a failure.
+            response = httpx.Response(self.status_code, headers=self.headers, text=self.text,
+                                      request=httpx.Request(self.method, self.url))
+            response.raise_for_status()
 
 
 class _EmscriptenClient:
@@ -77,11 +82,11 @@ class _EmscriptenClient:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 text = resp.read().decode("utf-8", errors="replace")
                 hdrs = {k.lower(): v for k, v in resp.headers.items()}
-                return _EmscriptenResponse(resp.status, hdrs, text, url)
+                return _EmscriptenResponse(resp.status, hdrs, text, url, method)
         except urllib.error.HTTPError as exc:
             text = exc.read().decode("utf-8", errors="replace") if exc.fp else ""
             hdrs = {k.lower(): v for k, v in (exc.headers or {}).items()}
-            return _EmscriptenResponse(exc.code, hdrs, text, url)
+            return _EmscriptenResponse(exc.code, hdrs, text, url, method)
         except (urllib.error.URLError, OSError) as exc:
             raise httpx.TransportError(
                 f"Browser fetch failed for {url}. This source may not allow "

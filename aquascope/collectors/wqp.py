@@ -34,6 +34,11 @@ WQP_BASE = "https://www.waterqualitydata.us/wqx3"
 WQP_PROFILE = "narrow"
 
 
+# USPS abbreviations that differ from the NWIS keys in ``US_STATE_CODES``:
+# NWIS files American Samoa (FIPS 60) under "AQ", but callers type "AS".
+_USPS_ALIASES: dict[str, str] = {"AS": "60"}
+
+
 def _normalise_wqp_state(code: str) -> str:
     """Translate an accepted state form into the FIPS code WQP expects.
 
@@ -49,12 +54,16 @@ def _normalise_wqp_state(code: str) -> str:
     value = code.strip()
     if ":" in value:
         prefix, _, digits = value.partition(":")
-        if prefix.strip().upper() == "US" and digits.strip().isdigit():
+        digits = digits.strip()
+        # A state FIPS code has at most two digits; "US:123" would reach WQP and
+        # come back as the opaque HTTP 400 this check exists to avoid.
+        if prefix.strip().upper() == "US" and digits.isdigit() and len(digits) <= 2:
             return f"US:{int(digits):02d}"
     elif value.isdigit():
-        return f"US:{int(value):02d}"
+        if len(value) <= 2:
+            return f"US:{int(value):02d}"
     else:
-        fips = US_STATE_CODES.get(value.upper())
+        fips = _USPS_ALIASES.get(value.upper()) or US_STATE_CODES.get(value.upper())
         if fips:
             return f"US:{fips}"
     raise ValueError(

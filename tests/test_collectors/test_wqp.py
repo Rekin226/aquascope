@@ -45,13 +45,15 @@ def client() -> FakeClient:
         ("US:44", "US:44"),
         ("us:44", "US:44"),
         (" US:44 ", "US:44"),
+        ("AS", "US:60"),
+        ("as", "US:60"),
     ],
 )
 def test_normalises_the_accepted_forms(given: str, expected: str) -> None:
     assert _normalise_wqp_state(given) == expected
 
 
-@pytest.mark.parametrize("given", ["ZZ", "", "US:", "US:on", "Rhode Island"])
+@pytest.mark.parametrize("given", ["ZZ", "", "US:", "US:on", "Rhode Island", "123", "US:123", "us:044"])
 def test_rejects_anything_else_naming_the_accepted_forms(given: str) -> None:
     with pytest.raises(ValueError, match="US:44"):
         _normalise_wqp_state(given)

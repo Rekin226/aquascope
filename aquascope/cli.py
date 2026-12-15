@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import sys
 from dataclasses import asdict, is_dataclass
 from datetime import date
@@ -61,7 +62,12 @@ def _serializable(value: Any) -> Any:
     if isinstance(value, np.ndarray):
         return value.tolist()
     if isinstance(value, np.generic):
-        return value.item()
+        return _serializable(value.item())
+    # NaN and +/-inf have no JSON number: json.dumps writes the bare tokens NaN and
+    # Infinity, which json.loads, JSON.parse and every strict parser reject. Missing
+    # measurements are common in water data, so they become null like any other gap.
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     if isinstance(value, (date, Path)):
         return value.isoformat() if isinstance(value, date) else str(value)
     return value

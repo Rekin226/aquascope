@@ -259,6 +259,7 @@
    "BOMCollector",
    "BaseCollector",
    "BrazilANACollector",
+   "BrazilANARNQACollector",
    "CAMELSBRCollector",
    "CAMELSCLCollector",
    "CanadaHydatCollector",

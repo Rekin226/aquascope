@@ -4,6 +4,7 @@ from aquascope.collectors.aquastat import AquastatCollector
 from aquascope.collectors.base import BaseCollector, CollectorError
 from aquascope.collectors.bom import BOMCollector
 from aquascope.collectors.brazil_ana import BrazilANACollector
+from aquascope.collectors.brazil_ana_rnqa import BrazilANARNQACollector
 from aquascope.collectors.camels_br import CAMELSBRCollector
 from aquascope.collectors.camels_cl import CAMELSCLCollector
 from aquascope.collectors.canada_hydat import CanadaHydatCollector
@@ -48,6 +49,7 @@ __all__ = [
     "CollectorError",
     "BOMCollector",
     "BrazilANACollector",
+    "BrazilANARNQACollector",
     "CAMELSCLCollector",
     "CAMELSBRCollector",
     "CopernicusCollector",

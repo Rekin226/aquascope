@@ -11,6 +11,9 @@ All notable changes to AquaScope are documented here.
 - **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH
   `Indicadores_Qualidade` FeatureServer, pages each layer, and unpivots the wide `MED_/MIN_/MAX_YYYY` columns into
   `WaterQualityAnnualSummary` rows for DO, BOD, turbidity, total phosphorus, E. coli and IQA. No key is needed.
+- **Measured gauge flow reader for Flood It** (#868): the browser worker can read a gauge's discharge from the
+  AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
+  in m³/s for the existing flood-series path.
 
 ## [1.6.0] - 2026-12-13
 

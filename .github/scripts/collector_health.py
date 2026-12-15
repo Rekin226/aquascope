@@ -163,9 +163,24 @@ PROBES: dict[str, Probe] = {
         note="the EEA DiscoData host answers 403 outside the EU",
     ),
     # --- Taiwan --------------------------------------------------------------
-    "taiwan_wra_level": Probe(kwargs={}, note="WRA river level feed"),
-    "taiwan_wra_reservoir": Probe(kwargs={}, note="WRA reservoir storage feed"),
-    "taiwan_wra_groundwater": Probe(kwargs={}, note="WRA groundwater feed"),
+    # opendata.wra.gov.tw serves these three and taiwan_datagov. Its firewall has rejected GitHub
+    # runners since 2026-11-30 ("Request Rejected", then dropped connections),
+    # while the same calls pass from Taiwan (#844), so check them from there.
+    "taiwan_wra_level": Probe(
+        kwargs={},
+        informational=True,
+        note="WRA river level feed; the opendata.wra.gov.tw host rejects non-Taiwan runners",
+    ),
+    "taiwan_wra_reservoir": Probe(
+        kwargs={},
+        informational=True,
+        note="WRA reservoir storage feed; the opendata.wra.gov.tw host rejects non-Taiwan runners",
+    ),
+    "taiwan_wra_groundwater": Probe(
+        kwargs={},
+        informational=True,
+        note="WRA groundwater feed; the opendata.wra.gov.tw host rejects non-Taiwan runners",
+    ),
     "taiwan_wra_groundwater_daily": Probe(
         kwargs={},
         informational=True,
@@ -177,7 +192,11 @@ PROBES: dict[str, Probe] = {
         note="the FHY API answers 503 from outside Taiwan",
     ),
     "taiwan_wra_iot": Probe(kwargs={}, note="WRA IoT feed"),
-    "taiwan_datagov": Probe(kwargs={"limit": 2}, note="data.gov.tw river level"),
+    "taiwan_datagov": Probe(
+        kwargs={"limit": 2},
+        informational=True,
+        note="data.gov.tw river level, served from opendata.wra.gov.tw, which rejects non-Taiwan runners",
+    ),
     "taiwan_civil_iot": Probe(
         kwargs={"top": 2},
         informational=True,

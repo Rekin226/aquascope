@@ -60,12 +60,13 @@ def _serializable(value: Any) -> Any:
     if isinstance(value, (list, tuple, set)):
         return [_serializable(item) for item in value]
     if isinstance(value, np.ndarray):
-        return value.tolist()
+        return _serializable(value.tolist())
     if isinstance(value, np.generic):
         return _serializable(value.item())
     # NaN and +/-inf have no JSON number: json.dumps writes the bare tokens NaN and
-    # Infinity, which json.loads, JSON.parse and every strict parser reject. Missing
-    # measurements are common in water data, so they become null like any other gap.
+    # Infinity, which JSON.parse and other strict parsers reject. Python's json.loads
+    # accepts them, which is why this goes unnoticed. Missing measurements are common
+    # in water data, so they become null like any other gap.
     if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, (date, Path)):

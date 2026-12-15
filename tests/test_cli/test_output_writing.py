@@ -29,6 +29,13 @@ def test_serializable_turns_non_finite_floats_into_null():
     assert cli._serializable({"a": float("nan")}) == {"a": None}
 
 
+def test_serializable_recurses_into_numpy_arrays():
+    # np.ndarray.tolist() alone hands back a Python NaN, which json.dumps writes as NaN.
+    assert cli._serializable(np.array([1.0, np.nan])) == [1.0, None]
+    assert cli._serializable(np.array([[np.inf, 2.0], [np.nan, -np.inf]])) == [[None, 2.0], [None, None]]
+    assert cli._serializable(np.array([1.5, 2.5])) == [1.5, 2.5]
+
+
 def test_serializable_keeps_finite_numbers():
     assert cli._serializable(1.5) == 1.5
     assert cli._serializable(np.float64(2.5)) == 2.5

@@ -460,6 +460,16 @@
         "test",
         "bug"
       ]
+    },
+    {
+      "login": "Bhishamt",
+      "name": "Bhisham Thakur",
+      "avatar_url": "https://avatars.githubusercontent.com/u/122654952?v=4",
+      "profile": "https://bhisham-three.vercel.app/",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "commitType": "docs"

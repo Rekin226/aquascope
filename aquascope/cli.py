@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import sys
 from dataclasses import asdict, is_dataclass
 from datetime import date
@@ -59,9 +60,15 @@ def _serializable(value: Any) -> Any:
     if isinstance(value, (list, tuple, set)):
         return [_serializable(item) for item in value]
     if isinstance(value, np.ndarray):
-        return value.tolist()
+        return _serializable(value.tolist())
     if isinstance(value, np.generic):
-        return value.item()
+        return _serializable(value.item())
+    # NaN and +/-inf have no JSON number: json.dumps writes the bare tokens NaN and
+    # Infinity, which JSON.parse and other strict parsers reject. Python's json.loads
+    # accepts them, which is why this goes unnoticed. Missing measurements are common
+    # in water data, so they become null like any other gap.
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     if isinstance(value, (date, Path)):
         return value.isoformat() if isinstance(value, date) else str(value)
     return value
@@ -5076,7 +5083,7 @@ def main() -> None:
     p_collect.add_argument("--max-stations", type=int, default=None, help="Cap stations to fetch (Ireland OPW)")
     p_collect.add_argument("--country", default="all", help="ISO3 country code or 'all' (AQUASTAT)")
     p_collect.add_argument("--countries", default=None, help="ISO3 country codes, comma-separated (SDG6)")
-    p_collect.add_argument("--state", default=None, help="US state code e.g. US:06 (WQP)")
+    p_collect.add_argument("--state", default=None, help="US state, postal (RI) or FIPS (US:44); WQP wants FIPS")
     p_collect.add_argument("--collection", default=None, choices=["15min", "daily"], help="Collection period (UKEA)")
     p_collect.add_argument("--station-wiski-id", default=None, help="Station Wiski ID (UKEA)")
     p_collect.add_argument("--observed-property", default=None, help="Observed property (UKEA)")

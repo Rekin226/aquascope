@@ -39,7 +39,7 @@ No installation; core Explorer workflows need no API key.
 
 ---
 
-AquaScope unifies **38 global water-data sources** behind one Python schema, then layers a full scientific computing stack on top, from **flood-frequency methods** to **FAO-56 crop water requirements**, wrapped in an AI engine that scores **27 research methodologies** against your dataset and auto-executes **26 analysis pipelines**. Regression checks include the CAMELS benchmark with 5,200+ tests across the project.
+AquaScope unifies **39 global water-data sources** behind one Python schema, then layers a full scientific computing stack on top, from **flood-frequency methods** to **FAO-56 crop water requirements**, wrapped in an AI engine that scores **27 research methodologies** against your dataset and auto-executes **26 analysis pipelines**. Regression checks include the CAMELS benchmark with 5,200+ tests across the project.
 The daily benchmark inputs are synthetic; flood benchmarks also use observed USGS annual peaks.
 See [validation scope](docs/validation_scope.md) for comparators and limitations.
 
@@ -201,7 +201,7 @@ For the full capability list see [docs/features.md](docs/features.md).
 | CMIP6 change factors through a calibrated GR4J, in one study | ✅ | — | — | — |
 | Baseflow separation (Lyne-Hollick, Eckhardt) | ✅ | — | — | — |
 | FAO-56 Penman-Monteith ET₀ + crop water | ✅ | — | — | — |
-| 38 unified data collectors | ✅ | — | — | per-source |
+| 39 unified data collectors | ✅ | — | — | per-source |
 | AI methodology recommender (OpenAI / Groq / HF / Ollama) | ✅ | — | — | — |
 | Interactive Streamlit dashboard | ✅ | — | — | — |
 | Free, MIT, Python-native | ✅ | partial | ✅ | varies |
@@ -275,7 +275,7 @@ print(sig.flashiness_index)    # Richards-Baker flashiness index
 
 22 signatures across magnitude, variability, timing, recession, and flashiness — see [docs/features.md](docs/features.md#hydrological-analysis).
 
-### 3. Collect data from any of the 38 sources
+### 3. Collect data from any of the 39 sources
 
 ```python
 from aquascope import find_stations
@@ -459,7 +459,7 @@ aquascope flood 230567275 --flow 954 --levee ring.geojson --crest 15.1   # a scr
 aquascope well --at 4.88 45.76 --rate 1000 --days 90   # Theis drawdown round a pumping well
 aquascope landuse --polygon '[[4.955,45.70],[4.97,45.70],[4.97,45.708],[4.955,45.708]]' --use residential_1_8 --rain 100
 
-# Interactive Streamlit dashboard — multipage workspace with 38 live sources,
+# Interactive Streamlit dashboard — multipage workspace with 39 live sources,
 # smart auto-insights, and fully interactive Plotly charts
 aquascope dashboard
 
@@ -473,7 +473,7 @@ Run `aquascope --help` for the full command list.
 
 ## 🌍 Data sources at a glance
 
-38 data collectors spanning five regions (highlights below, full list in the [docs](docs/data_sources.md)):
+39 data collectors spanning five regions (highlights below, full list in the [docs](docs/data_sources.md)):
 
 - 🌎 **Americas** — USGS (streamflow + WQ), NOAA NWPS (US streamflow), Colorado DWR/CDSS, Water Quality Portal (400+ agencies), Canada HYDAT, CAMELS-CL (Chile), CAMELS-BR and ANA Hidroweb (Brazil)
 - 🌍 **Europe** — EU Water Framework Directive, Copernicus GloFAS, France Hub'Eau, Germany PEGELONLINE, England's Environment Agency, Ireland OPW, Greece Hydroscope (national archive) and OpenHi.net (live telemetry), Poland IMGW-PIB (daily archive from 1951 and the live network)
@@ -500,7 +500,7 @@ Full details, endpoints, and API-key requirements: [docs/data_sources.md](docs/d
 | Resource | What it covers |
 | :--- | :--- |
 | [Features](docs/features.md) | Full capability list — hydrology, agriculture, ML, spatial, I/O |
-| [Data sources](docs/data_sources.md) | All 38 sources, endpoints, API-key requirements |
+| [Data sources](docs/data_sources.md) | All 39 sources, endpoints, API-key requirements |
 | [Theory guide](docs/theory.md) | Equations, DOI citations, decision trees for every method |
 | [Methodology matrix](docs/methodology_matrix.md) | When to use which method |
 | [Architecture](docs/guides/architecture.md) | How AquaScope is structured internally |
@@ -569,7 +569,7 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
       <td align="center" valign="top" width="20%"><a href="https://github.com/laishettikarthik-tech"><img src="https://github.com/laishettikarthik-tech.png?size=100" width="100px" height="100px" alt="Karthik Laishetti"/><br /><sub><b>Karthik Laishetti</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=laishettikarthik-tech" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3Alaishettikarthik-tech" title="Bug reports">🐛</a> <a href="https://github.com/Rekin226/aquascope/commits?author=laishettikarthik-tech" title="Documentation">📖</a> <a href="#plugin-laishettikarthik-tech" title="Plugin/utility libraries">🔌</a></td>
     </tr>
     <tr>
-      <td align="center" valign="top" width="20%"><a href="https://github.com/adjenk"><img src="https://github.com/adjenk.png?size=100" width="100px" height="100px" alt="Adam Jenkins"/><br /><sub><b>Adam Jenkins</b></sub></a><br /><a href="#plugin-adjenk" title="Plugin/utility libraries">🔌</a> <a href="https://github.com/Rekin226/aquascope/commits?author=adjenk" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=adjenk" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/adjenk"><img src="https://github.com/adjenk.png?size=100" width="100px" height="100px" alt="Adam Jenkins"/><br /><sub><b>Adam Jenkins</b></sub></a><br /><a href="#plugin-adjenk" title="Plugin/utility libraries">🔌</a> <a href="https://github.com/Rekin226/aquascope/commits?author=adjenk" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=adjenk" title="Tests">⚠️</a> <a href="#data-adjenk" title="Data">🔣</a> <a href="https://github.com/Rekin226/aquascope/commits?author=adjenk" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="20%"><a href="https://github.com/widjajs"><img src="https://github.com/widjajs.png?size=100" width="100px" height="100px" alt="Steven Widjaja"/><br /><sub><b>Steven Widjaja</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=widjajs" title="Tests">⚠️</a></td>
       <td align="center" valign="top" width="20%"><a href="https://github.com/sairajkasam"><img src="https://github.com/sairajkasam.png?size=100" width="100px" height="100px" alt="Sai Raj Kasam"/><br /><sub><b>Sai Raj Kasam</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=sairajkasam" title="Code">💻</a></td>
       <td align="center" valign="top" width="20%"><a href="https://github.com/safiashaik04"><img src="https://github.com/safiashaik04.png?size=100" width="100px" height="100px" alt="safiashaik04"/><br /><sub><b>safiashaik04</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=safiashaik04" title="Code">💻</a></td>
@@ -620,6 +620,9 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
     <tr>
       <td align="center" valign="top" width="20%"><a href="https://github.com/malakmilib14-oss"><img src="https://avatars.githubusercontent.com/u/235103754?v=4&size=100" width="100px" height="100px" alt="malakmilib14-oss"/><br /><sub><b>malakmilib14-oss</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=malakmilib14-oss" title="Tests">⚠️</a></td>
       <td align="center" valign="top" width="20%"><a href="https://github.com/m0nnet225"><img src="https://avatars.githubusercontent.com/u/329922339?v=4&size=100" width="100px" height="100px" alt="Monnet"/><br /><sub><b>Monnet</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=m0nnet225" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=m0nnet225" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/priyanshiranawat15"><img src="https://avatars.githubusercontent.com/u/147159890?v=4&size=100" width="100px" height="100px" alt="priyanshiranawat15"/><br /><sub><b>priyanshiranawat15</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=priyanshiranawat15" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=priyanshiranawat15" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/Mohith-Kumar28"><img src="https://avatars.githubusercontent.com/u/83702382?v=4&size=100" width="100px" height="100px" alt="Mohith-Kumar28"/><br /><sub><b>Mohith-Kumar28</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=Mohith-Kumar28" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=Mohith-Kumar28" title="Tests">⚠️</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3AMohith-Kumar28" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://bhisham-three.vercel.app/"><img src="https://avatars.githubusercontent.com/u/122654952?v=4&size=100" width="100px" height="100px" alt="Bhisham Thakur"/><br /><sub><b>Bhisham Thakur</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=Bhishamt" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=Bhishamt" title="Tests">⚠️</a></td>
     </tr>
   </tbody>
 </table>

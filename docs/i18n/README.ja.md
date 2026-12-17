@@ -138,7 +138,7 @@ aquascope flood 230567275 --flow 954 --levee ring.geojson --crest 15.1   # a scr
 aquascope well --at 4.88 45.76 --rate 1000 --days 90   # Theis drawdown round a pumping well
 aquascope landuse --polygon '[[4.955,45.70],[4.97,45.70],[4.97,45.708],[4.955,45.708]]' --use residential_1_8 --rain 100
 
-# Interactive Streamlit dashboard — multipage workspace with 38 live sources,
+# Interactive Streamlit dashboard — multipage workspace with 39 live sources,
 # smart auto-insights, and fully interactive Plotly charts
 aquascope dashboard
 

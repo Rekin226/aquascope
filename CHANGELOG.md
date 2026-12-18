@@ -16,6 +16,7 @@ All notable changes to AquaScope are documented here.
   in m³/s for the existing flood-series path.
 
 ### Fixed
+- **Example collector plugin** (#55): `examples/plugin-template/` now takes an optional HTTP client, raises `CollectorError` when SMHI fails, reads the `latest-day` JSON period through the same format table as the archive CSV, and says that `last_days` counts back from the latest observation. `tests/test_example_plugin.py` covers the JSON period and the failure path.
 - **WQP accepts a postal state code** (#754): `fetch_raw(state_code=...)` now normalises `"RI"`, `"44"` and `"US:44"` to the `US:NN` form the portal requires, and an unrecognised value raises a `ValueError` naming the accepted forms instead of being forwarded and answered with a bare HTTP 400.
 - **CLI `--output` writes strict JSON when a value is missing.** `NaN` and `Infinity` are not JSON numbers, yet a table with a gap, or a result whose statistic is undefined for the data, wrote those bare tokens, and the file then failed in strict parsers (`JSON.parse`, `json.loads` with `parse_constant`). Missing values become `null`, which is the same rule the rest of the project already holds itself to with `allow_nan=False`. CSV output is unchanged.
 

@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from aquascope import discovery_plugin_collector, registry
+from aquascope.collectors.base import CollectorError
 from aquascope.registry import SOURCES, build_collector
 
 EXAMPLE_DIR = Path(__file__).resolve().parents[1] / "examples" / "plugin-template"
@@ -56,6 +57,14 @@ def clean_registry():
     registry._PLUGIN_COLLECTORS.update(plugins_before)
 
 
+def _client(**returns):
+    """A stand-in HTTP client whose methods return the given values."""
+    client = MagicMock()
+    for method, value in returns.items():
+        getattr(client, method).return_value = value
+    return client
+
+
 def _entry_point(name, value):
     ep = MagicMock()
     ep.name = name
@@ -91,9 +100,7 @@ def test_example_becomes_a_source(monkeypatch, example, clean_registry):
 
 
 def test_collect_parses_the_archive(example):
-    collector = example.SMHIDischargeCollector()
-    collector.client = MagicMock()
-    collector.client.get_text.return_value = ARCHIVE_CSV
+    collector = example.SMHIDischargeCollector(client=_client(get_text=ARCHIVE_CSV))
 
     readings = collector.collect(last_days=None)
 
@@ -104,9 +111,7 @@ def test_collect_parses_the_archive(example):
 
 
 def test_last_days_keeps_the_recent_values(example):
-    collector = example.SMHIDischargeCollector()
-    collector.client = MagicMock()
-    collector.client.get_text.return_value = ARCHIVE_CSV
+    collector = example.SMHIDischargeCollector(client=_client(get_text=ARCHIVE_CSV))
 
     readings = collector.collect(station_id="2357", last_days=3)
 
@@ -114,17 +119,51 @@ def test_last_days_keeps_the_recent_values(example):
 
 
 def test_stations_reads_the_catalog(example):
-    collector = example.SMHIDischargeCollector()
-    collector.client = MagicMock()
-    collector.client.get_json.return_value = {
+    catalog = {
         "station": [
             {"key": "2357", "id": 2357, "name": "ABISKO", "latitude": 68.35, "longitude": 18.81, "active": True},
             {"key": "1", "id": 1, "name": "SOUTH", "latitude": 55.6, "longitude": 13.0, "active": False},
         ]
     }
+    collector = example.SMHIDischargeCollector(client=_client(get_json=catalog))
 
     north = collector.stations(bbox=(10.0, 65.0, 25.0, 70.0))
 
     assert [s.station_id for s in north] == ["2357"]
     assert north[0].source == "smhi_example"
     assert collector.stations(variable="precipitation") == []
+
+
+def test_build_collector_options_are_accepted(example):
+    collector = example.SMHIDischargeCollector(api_key="unused")
+
+    assert collector.client.base_url == example.collector.BASE_URL
+
+
+def test_collect_reads_the_latest_day_json(example):
+    latest = {
+        "station": {"key": "2357", "name": "ABISKO"},
+        "value": [{"date": 1796428800000, "value": 45.2, "quality": "O"}],  # 2026-12-05 00:00 UTC
+    }
+    collector = example.SMHIDischargeCollector(client=_client(get_json=latest))
+
+    readings = collector.collect(period="latest-day")
+
+    collector.client.get_json.assert_called_once_with("parameter/1/station/2357/period/latest-day/data.json")
+    assert [r.discharge_cms for r in readings] == [45.2]
+    assert readings[0].station_name == "ABISKO"
+    assert readings[0].quality_raw == "O"
+    assert readings[0].reading_datetime.isoformat() == "2026-12-05T00:00:00+00:00"
+
+
+def test_fetch_failure_raises_collector_error(example):
+    client = MagicMock()
+    client.get_text.side_effect = RuntimeError("HTTP 503")
+    collector = example.SMHIDischargeCollector(client=client)
+
+    with pytest.raises(CollectorError) as caught:
+        collector.collect(station_id="9999")
+
+    assert caught.value.source == "smhi_example"
+    assert caught.value.url.endswith("parameter/1/station/9999/period/corrected-archive/data.csv")
+    assert isinstance(caught.value.cause, RuntimeError)

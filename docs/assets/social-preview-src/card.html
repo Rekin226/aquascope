@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Manrope;src:url(Manrope.ttf);font-weight:200 800}
+:root{--ink:#061419;--text:#f2fbfd;--muted:#b3c7cc;--aqua:#3ee0d0;--amber:#fbbf24}
+*{margin:0;box-sizing:border-box}
+body{width:1280px;height:640px;overflow:hidden;background:var(--ink);font-family:Manrope,sans-serif;color:var(--text);position:relative}
+.glow{position:absolute;left:550px;top:-118px;width:880px;height:880px;border-radius:50%;
+ background:radial-gradient(circle,rgba(62,224,208,.22) 0%,rgba(62,224,208,.08) 45%,rgba(6,20,25,0) 70%)}
+.globe{position:absolute;left:610px;top:-34px;width:760px;height:760px;border-radius:50%;
+ box-shadow:0 0 0 1.5px rgba(62,224,208,.45),0 0 60px rgba(62,224,208,.35)}
+.col{position:absolute;left:64px;top:52px;width:560px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:30px;letter-spacing:-.3px}
+.brand svg{width:30px;height:37px}
+h1{margin-top:40px;font-size:64px;line-height:1.02;font-weight:800;letter-spacing:-2.2px}
+h1 em{font-style:normal;color:var(--aqua)}
+ul{list-style:none;margin-top:34px;display:grid;gap:14px}
+li{font-size:27px;font-weight:700;letter-spacing:-.3px;display:flex;align-items:center;gap:14px}
+li i{width:12px;height:12px;border-radius:50%;background:var(--aqua);box-shadow:0 0 12px var(--aqua);flex:none}
+li.ai i{background:var(--amber);box-shadow:0 0 12px var(--amber)}
+li span{color:var(--muted);font-weight:600}
+.proof{position:absolute;left:64px;bottom:40px;font-size:23px;font-weight:600;color:var(--muted);letter-spacing:.1px}
+.proof b{color:var(--text);font-weight:800}
+.chip{position:absolute;font-size:20px !important;background:rgba(6,20,25,.97);border:1px solid rgba(255,255,255,.14);border-radius:999px;
+ padding:12px 20px;font-weight:700;display:flex;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.chip .k{color:var(--amber)}
+.chip q{color:#fde68a;font-weight:600}
+.dots{display:flex;gap:4px}.dots s{width:9px;height:9px;border-radius:50%;display:block}
+.legend{gap:10px}.legend .lab{font-size:18px;color:#c9d6da;font-weight:700}.legend .cap{font-size:18px;color:#bccbcf;font-weight:600;margin-left:6px}.sw{display:flex;gap:3px}.sw s{width:14px;height:14px;border-radius:3px;display:block}
+</style></head><body>
+<div class="glow"></div>
+<img class="globe" src="globe.png">
+<div class="chip" style="left:668px;top:40px"><span class="k">✦ Ask the map</span><q>Which rivers are running low?</q></div>
+<div class="chip legend" style="left:808px;top:556px"><span class="lab">Below</span><span class="sw"><s style="background:#A0612B"></s><s style="background:#D9B98A"></s><s style="background:#F2F2F2"></s><s style="background:#7FD1C4"></s><s style="background:#1E9C8A"></s></span><span class="lab">Above</span><span class="cap">river flow vs normal</span></div>
+<div class="col">
+ <div class="brand"><svg viewBox="0 0 26 32"><defs><linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ff3e6"/><stop offset="1" stop-color="#0891b2"/></linearGradient></defs><path d="M13 1C13 1 1 15 1 22a12 12 0 0 0 24 0C25 15 13 1 13 1Z" fill="url(#d)"/></svg>AquaScope</div>
+ <h1>Every river<br>on Earth,<br>in your <em>browser.</em></h1>
+ <ul>
+  <li><i></i>Simulate floods<span>on any river</span></li>
+  <li><i></i>Forecast<span>15 days ahead</span></li>
+  <li class="ai"><i></i>Ask the AI<span>in plain words</span></li>
+ </ul>
+</div>
+<div class="proof"><b>39</b> data sources &nbsp;·&nbsp; <b>75,951</b> gauges &nbsp;·&nbsp; open source</div>
+</body></html>

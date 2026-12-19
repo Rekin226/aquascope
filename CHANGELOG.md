@@ -14,6 +14,7 @@ All notable changes to AquaScope are documented here.
 - **Measured gauge flow reader for Flood It** (#868): the browser worker can read a gauge's discharge from the
   AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
   in m³/s for the existing flood-series path.
+- Run experimental offline GR4J/GR5J/GR6J simulation or calibration from daily tables through Workbench, MCP and the hydro CLI.
 
 ### Fixed
 - **Example collector plugin** (#55): `examples/plugin-template/` now takes an optional HTTP client, raises `CollectorError` when SMHI fails, reads the `latest-day` JSON period through the same format table as the archive CSV, and says that `last_days` counts back from the latest observation. `tests/test_example_plugin.py` covers the JSON period and the failure path.

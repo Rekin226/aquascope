@@ -1,5 +1,6 @@
 import { metrics } from "./metrics.js?v=__BUILD__";
 import { claimEvidenceHtml } from "./claim-view.js?v=__BUILD__";
+import { deskQualityHtml } from "./desk-quality.js?v=__BUILD__";
 import { studyText, studyWarningHtml } from "./study-language.js?v=__BUILD__";
 // Study: a complete study at a place, done by a crew of roles in the Pyodide
 // worker (aquascope.studio, the same Coordinator the CLI and the MCP tools
@@ -1482,7 +1483,7 @@ function renderDesk(message = "") {
   const d = S.desk || {};
   const levers = d.levers || [];
   if (!levers.length && !(d.revisions || []).length) {
-    panel.innerHTML = `<p class="muted">This study has no adjustable flood fit; the Desk can still record review comments and sign-offs.</p>` + deskReviewHtml(d) + deskSignHtml(d);
+    panel.innerHTML = `<p class="muted">This study has no adjustable flood fit; the Desk can still record review comments and sign-offs.</p>` + deskQualityHtml(d.quality_sensitivity) + deskReviewHtml(d) + deskSignHtml(d);
     return;
   }
   const lv = Object.fromEntries(levers.map((l) => [l.id, l]));
@@ -1515,7 +1516,7 @@ function renderDesk(message = "") {
       sens.map((r, i) => `<tr${i ? "" : ' class="em"'}><td>${escapeHtml(r.case)}</td><td class="r">${deskNum(r.value)}</td><td class="r">${i && r.change_pct != null ? `${r.change_pct > 0 ? "+" : ""}${Math.round(r.change_pct)} %` : ""}</td></tr>`).join("") +
       `</tbody></table><small class="muted">In ${escapeHtml(d.unit || "the record's unit")}; computed from the stored annual maxima, no new data fetched.</small>`;
   }
-  html += deskSignHtml(d) + deskReviewHtml(d);
+  html += deskQualityHtml(d.quality_sensitivity) + deskSignHtml(d) + deskReviewHtml(d);
   const revs = d.revisions || [];
   if (revs.length) {
     html += `<h3>Revisions</h3><ol class="desk-revs">` + revs.slice().reverse().map((r) =>

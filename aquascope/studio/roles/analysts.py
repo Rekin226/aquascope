@@ -74,6 +74,9 @@ def analyze_station_full(source: str, station_id: str, years: int | None = None,
         # preserve the observations actually hashed and analyzed, including subdaily timestamps.
         res["observations"] = {"t": [t.isoformat() for t in observed.index],
                                "v": [float(v) for v in observed.values]}
+        from aquascope.robustness import retained_quality
+
+        res["observations"].update(retained_quality(observed))
     if bootstrap_ci and res.get("ffa") and store.get("series") is not None:
         try:
             ci = flood_ci(store["series"], **extra)

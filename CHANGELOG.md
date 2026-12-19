@@ -6,6 +6,7 @@ All notable changes to AquaScope are documented here.
      afterwards, and tests/test_docs_counts.py does not check this file. See #453. -->
 
 ## [Unreleased]
+- **Annual trends**: use calendar years for Sen's slope in change-point studies, area summaries and drought temperature trends so missing years do not shorten the time between observations.
 
 ### Added
 - **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH

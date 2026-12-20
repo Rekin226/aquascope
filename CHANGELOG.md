@@ -7,6 +7,13 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
+Brazil water quality and measured gauge flow. A new ANA RNQA collector brings Brazil's annual water-quality summaries into
+AquaScope, and Flood It can now read a gauge's measured discharge from the Archive or its agency fallback. The CLI writes
+strict JSON when a value is missing, WQP accepts postal state codes, and Explorer map labels in Arabic and Hebrew now
+render correctly. No stable name was removed or renamed.
+
 ### Added
 - **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH
   `Indicadores_Qualidade` FeatureServer, pages each layer, and unpivots the wide `MED_/MIN_/MAX_YYYY` columns into

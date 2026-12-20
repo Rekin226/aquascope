@@ -105,7 +105,7 @@ pip install "aquascope[all]"       # everything: ML, viz, spatial, dashboard
   year    = {2026},
   url     = {https://github.com/Rekin226/aquascope},
   version = {1.7.0},
-  doi     = {10.5281/zenodo.21903143},
+  doi     = {10.5281/zenodo.25454086},
   license = {MIT}
 }
 ```

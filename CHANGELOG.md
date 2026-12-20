@@ -7,6 +7,9 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **Cite 1.7.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.7.0's Zenodo DOI (10.5281/zenodo.25454086). The DOIs for v1.5.0 (10.5281/zenodo.24892372) and v1.6.0 (10.5281/zenodo.25156918) are recorded too, since their follow-ups were missed.
+
 ## [1.7.0] - 2026-12-20
 
 Brazil water quality and measured gauge flow. A new ANA RNQA collector brings Brazil's annual water-quality summaries into

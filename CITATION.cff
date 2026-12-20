@@ -35,6 +35,15 @@ identifiers:
     value: 10.5281/zenodo.21903143
     description: Concept DOI, resolves to the latest archived version
   - type: doi
+    value: 10.5281/zenodo.25454086
+    description: Version DOI for v1.7.0
+  - type: doi
+    value: 10.5281/zenodo.25156918
+    description: Version DOI for v1.6.0
+  - type: doi
+    value: 10.5281/zenodo.24892372
+    description: Version DOI for v1.5.0
+  - type: doi
     value: 10.5281/zenodo.24654147
     description: Version DOI for v1.4.0
   - type: doi
@@ -125,7 +134,7 @@ preferred-citation:
       orcid: "https://orcid.org/0000-0002-4616-4153"
   version: 1.7.0
   date-released: "2026-12-20"
-  doi: 10.5281/zenodo.24654147
+  doi: 10.5281/zenodo.25454086
   license: MIT
   repository-code: https://github.com/Rekin226/aquascope
   url: https://rekin226.github.io/aquascope

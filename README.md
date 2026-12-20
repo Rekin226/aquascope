@@ -624,6 +624,9 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
       <td align="center" valign="top" width="20%"><a href="https://github.com/Mohith-Kumar28"><img src="https://avatars.githubusercontent.com/u/83702382?v=4&size=100" width="100px" height="100px" alt="Mohith-Kumar28"/><br /><sub><b>Mohith-Kumar28</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=Mohith-Kumar28" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=Mohith-Kumar28" title="Tests">⚠️</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3AMohith-Kumar28" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="20%"><a href="https://bhisham-three.vercel.app/"><img src="https://avatars.githubusercontent.com/u/122654952?v=4&size=100" width="100px" height="100px" alt="Bhisham Thakur"/><br /><sub><b>Bhisham Thakur</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=Bhishamt" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=Bhishamt" title="Tests">⚠️</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/NicoACloutier"><img src="https://avatars.githubusercontent.com/u/109252777?v=4&size=100" width="100px" height="100px" alt="Nicolas Antonio Cloutier"/><br /><sub><b>Nicolas Antonio Cloutier</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=NicoACloutier" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3ANicoACloutier" title="Bug reports">🐛</a></td>
+    </tr>
   </tbody>
 </table>
 

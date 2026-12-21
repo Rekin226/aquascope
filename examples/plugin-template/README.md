@@ -26,8 +26,10 @@ aquascope list-sources          # smhi_example is now in the list
 python -c "from aquascope.registry import build_collector; print(build_collector('smhi_example').collect()[-1])"
 ```
 
-`collect()` returns the last 365 days at Abisko (station 2357) by default. Pass
-`station_id=` for another station (`build_collector('smhi_example').stations()` lists them)
-and `last_days=None` for the whole history.
+`collect()` returns, by default, the 365 days that end on the latest observation at Abisko
+(station 2357), counted back from that observation, not from today. Pass
+`station_id=` for another station (`build_collector('smhi_example').stations()` lists them),
+`last_days=None` for the whole history, and `period="latest-day"` for the latest value only.
+When SMHI cannot be reached, `collect()` raises `aquascope.collectors.base.CollectorError`.
 
 To remove it: `pip uninstall aquascope-smhi-example`.

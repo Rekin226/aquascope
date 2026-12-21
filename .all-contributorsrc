@@ -470,6 +470,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "NicoACloutier",
+      "name": "Nicolas Antonio Cloutier",
+      "avatar_url": "https://avatars.githubusercontent.com/u/109252777?v=4",
+      "profile": "https://github.com/NicoACloutier",
+      "contributions": [
+        "code",
+        "bug"
+      ]
     }
   ],
   "commitType": "docs"

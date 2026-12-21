@@ -475,7 +475,7 @@ Run `aquascope --help` for the full command list.
 
 39 data collectors spanning five regions (highlights below, full list in the [docs](docs/data_sources.md)):
 
-- 🌎 **Americas** — USGS (streamflow + WQ), NOAA NWPS (US streamflow), Colorado DWR/CDSS, Water Quality Portal (400+ agencies), Canada HYDAT, CAMELS-CL (Chile), CAMELS-BR and ANA Hidroweb (Brazil)
+- 🌎 **Americas** — USGS (streamflow + WQ), NOAA NWPS (US streamflow), Colorado DWR/CDSS, Water Quality Portal (400+ agencies), Canada HYDAT, CAMELS-CL (Chile), CAMELS-BR, ANA Hidroweb and ANA RNQA annual water quality (Brazil)
 - 🌍 **Europe** — EU Water Framework Directive, Copernicus GloFAS, France Hub'Eau, Germany PEGELONLINE, England's Environment Agency, Ireland OPW, Greece Hydroscope (national archive) and OpenHi.net (live telemetry), Poland IMGW-PIB (daily archive from 1951 and the live network)
 - 🌍 **Africa** — South Africa DWS (verified discharge and water level)
 - 🌏 **Asia-Pacific** — Taiwan MOENV / WRA / CWA / Civil IoT / DataGov, Korea WAMIS, India WRIS, Australia BOM
@@ -624,6 +624,9 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
       <td align="center" valign="top" width="20%"><a href="https://github.com/Mohith-Kumar28"><img src="https://avatars.githubusercontent.com/u/83702382?v=4&size=100" width="100px" height="100px" alt="Mohith-Kumar28"/><br /><sub><b>Mohith-Kumar28</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=Mohith-Kumar28" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=Mohith-Kumar28" title="Tests">⚠️</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3AMohith-Kumar28" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="20%"><a href="https://bhisham-three.vercel.app/"><img src="https://avatars.githubusercontent.com/u/122654952?v=4&size=100" width="100px" height="100px" alt="Bhisham Thakur"/><br /><sub><b>Bhisham Thakur</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=Bhishamt" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=Bhishamt" title="Tests">⚠️</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/NicoACloutier"><img src="https://avatars.githubusercontent.com/u/109252777?v=4&size=100" width="100px" height="100px" alt="Nicolas Antonio Cloutier"/><br /><sub><b>Nicolas Antonio Cloutier</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=NicoACloutier" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3ANicoACloutier" title="Bug reports">🐛</a></td>
+    </tr>
   </tbody>
 </table>
 
@@ -644,8 +647,8 @@ If you use AquaScope in your research, please cite:
   author  = {Ouédraogo, Abdoul Rachid},
   year    = {2026},
   url     = {https://github.com/Rekin226/aquascope},
-  version = {1.6.0},
-  doi     = {10.5281/zenodo.21903143},
+  version = {1.7.0},
+  doi     = {10.5281/zenodo.25454086},
   license = {MIT}
 }
 ```
@@ -653,7 +656,7 @@ If you use AquaScope in your research, please cite:
 Machine-readable metadata lives in [CITATION.cff](CITATION.cff); GitHub's "Cite this
 repository" button renders it in APA and BibTeX. Every tagged release is archived on
 Zenodo; `10.5281/zenodo.21903143` is the concept DOI that always resolves to the latest
-version (v1.4.0 is [10.5281/zenodo.24654147](https://doi.org/10.5281/zenodo.24654147)).
+version (v1.7.0 is [10.5281/zenodo.25454086](https://doi.org/10.5281/zenodo.25454086)).
 
 ## 📄 License
 

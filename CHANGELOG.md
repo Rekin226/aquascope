@@ -8,17 +8,31 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- Compare NZ pilot SWOT river levels with the same reach's full daily GEOGLOWS record on shared UTC dates, retaining quality and pairing evidence (#788).
+
+### Fixed
+- **Cite 1.7.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.7.0's Zenodo DOI (10.5281/zenodo.25454086). The DOIs for v1.5.0 (10.5281/zenodo.24892372) and v1.6.0 (10.5281/zenodo.25156918) are recorded too, since their follow-ups were missed.
+
+## [1.7.0] - 2026-12-20
+
+Brazil water quality and measured gauge flow. A new ANA RNQA collector brings Brazil's annual water-quality summaries into
+AquaScope, and Flood It can now read a gauge's measured discharge from the Archive or its agency fallback. The CLI writes
+strict JSON when a value is missing, WQP accepts postal state codes, and Explorer map labels in Arabic and Hebrew now
+render correctly. No stable name was removed or renamed.
+
+### Added
 - **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH
   `Indicadores_Qualidade` FeatureServer, pages each layer, and unpivots the wide `MED_/MIN_/MAX_YYYY` columns into
   `WaterQualityAnnualSummary` rows for DO, BOD, turbidity, total phosphorus, E. coli and IQA. No key is needed.
-- Compare NZ pilot SWOT river levels with the same reach's full daily GEOGLOWS record on shared UTC dates, retaining quality and pairing evidence (#788).
 - **Measured gauge flow reader for Flood It** (#868): the browser worker can read a gauge's discharge from the
   AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
   in m³/s for the existing flood-series path.
 
 ### Fixed
+- **Example collector plugin** (#55): `examples/plugin-template/` now takes an optional HTTP client, raises `CollectorError` when SMHI fails, reads the `latest-day` JSON period through the same format table as the archive CSV, and says that `last_days` counts back from the latest observation. `tests/test_example_plugin.py` covers the JSON period and the failure path.
 - **WQP accepts a postal state code** (#754): `fetch_raw(state_code=...)` now normalises `"RI"`, `"44"` and `"US:44"` to the `US:NN` form the portal requires, and an unrecognised value raises a `ValueError` naming the accepted forms instead of being forwarded and answered with a bare HTTP 400.
 - **CLI `--output` writes strict JSON when a value is missing.** `NaN` and `Infinity` are not JSON numbers, yet a table with a gap, or a result whose statistic is undefined for the data, wrote those bare tokens, and the file then failed in strict parsers (`JSON.parse`, `json.loads` with `parse_constant`). Missing values become `null`, which is the same rule the rest of the project already holds itself to with `allow_nan=False`. CSV output is unchanged.
+- **Explorer map labels shape Arabic and Hebrew text correctly** (#884): MapLibre 5.6.0 has no built-in complex script shaping or bidi reordering. Any `text-field` label written in those scripts (which include Arabic and Hebrew) is rendered incorrectly. `map.js` now registers the `mapbox-gl-rtl-text` plugin once at import time, which renders the text correctly.
 
 ## [1.6.0] - 2026-12-13
 

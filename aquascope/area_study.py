@@ -366,7 +366,7 @@ def site_summary(s: pd.Series, *, area_km2: float | None = None, alpha: float = 
             tau = float(mk.tau)
             out["trend_p"] = p
             out["trend_tau"] = _num(tau)
-            out["sens_slope_per_year"] = _num(sens_slope(am.values).slope)
+            out["sens_slope_per_year"] = _num(sens_slope(am.values, years=am.index.year.to_numpy()).slope)
             out["trend"] = ("up" if tau > 0 else "down") if p < alpha else "none"
         except Exception as exc:  # noqa: BLE001
             logger.info("trend skipped: %s", exc)

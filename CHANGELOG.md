@@ -6,6 +6,7 @@ All notable changes to AquaScope are documented here.
      afterwards, and tests/test_docs_counts.py does not check this file. See #453. -->
 
 ## [Unreleased]
+- **Annual trends**: use calendar years for Sen's slope in change-point studies, area summaries and drought temperature trends so missing years do not shorten the time between observations.
 
 ### Fixed
 - **`taiwan_moenv` no longer crashes on a clean install** (#886): removed the undeclared `urllib3` import and its dead `InsecureRequestWarning` filter from `CachedHTTPClient`; httpx never emits that warning. `tests/test_registry_core_install.py` builds every registered source with `urllib3` blocked.

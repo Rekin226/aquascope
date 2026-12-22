@@ -312,6 +312,19 @@ with every change on record (`aquascope.studio.desk`).
   change onward. It uses the full-record estimator and return period, including the same L-moments fallback
   when maximum likelihood is selected. The table is computed from the stored annual maxima without a new
   fetch and appears in the report under the design flood.
+- **Quality-flag sensitivity (experimental).** When the retained record table has harmonized quality
+  flags, the Desk also compares the reported flood fit with **exclude suspect days**. A UTC calendar
+  day containing any suspect observation is omitted; provisional, estimated and unknown observations
+  on other days remain. This is an explicit alternative, not a reclassification of those categories.
+  Each sample must still have at least 292 observed daily means per calendar year and ten eligible
+  calendar years, using the existing daily-mean screening policy. The comparison keeps the same return
+  period, point estimator, record window and analyst-excluded years; removing flagged days can make a
+  year ineligible. It reports the removed days, lost years, actual samples and change in the design value.
+  The baseline must reproduce the stored numeric snapshot, sample years and reported point estimate
+  at its saved precision. A mismatch, missing flags in an older bundle, all-unknown codes or too few
+  remaining years is shown as unavailable, with a reason. The original headline is unchanged.
+  The saved record artifact and its checksum, plus a separate quality digest, identify the input to the
+  comparison. Raw agency flags are retained where supplied; the feature does not infer new agency mappings.
 - **Review and sign-off.** Review comments are kept with their responses in an appendix. Signing as prepared,
   checked or approved fills the document control and moves the status from DRAFT to CHECKED to ISSUED.
 

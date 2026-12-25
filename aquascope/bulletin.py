@@ -1113,18 +1113,28 @@ def index_entry(b: dict[str, Any]) -> dict[str, Any]:
             "sources": sorted(b["coverage"]["by_source"])}
 
 
+#: What ``bulletins/index.json`` says it is.
+INDEX_ABOUT = ("State-of-the-rivers bulletins (aquascope.bulletin, #523 and #895): bulletins/<YYYY-MM>/ holds a "
+               "month and bulletins/<YYYY>/ a year (listed under years), each with bulletin.html, bulletin.md, "
+               "bulletin.json, map.png and status.parquet.")
+
+
 def update_index(previous: dict[str, Any] | None, b: dict[str, Any]) -> dict[str, Any]:
-    """``bulletins/index.json`` with this month added (or replaced): every month newest first, and ``latest``."""
+    """``bulletins/index.json`` with this month added (or replaced): every month newest first, and ``latest``. The
+    annual editions (``years``, ``latest_year``, :mod:`aquascope.bulletin_year`) are kept as they were."""
     months = [m for m in (previous or {}).get("months") or [] if isinstance(m, dict) and m.get("month") != b["month"]]
     months.append(index_entry(b))
     months.sort(key=lambda m: m["month"], reverse=True)
-    return {"latest": months[0]["month"], "months": months, "folder": FOLDER,
-            "about": "Monthly state-of-the-rivers bulletins (aquascope.bulletin, #523): bulletins/<YYYY-MM>/ holds "
-                     "bulletin.html, bulletin.md, bulletin.json, map.png and status.parquet."}
+    out: dict[str, Any] = {"latest": months[0]["month"], "months": months, "folder": FOLDER, "about": INDEX_ABOUT}
+    for k in ("years", "latest_year"):
+        if (previous or {}).get(k):
+            out[k] = previous[k]  # type: ignore[index]
+    return out
 
 
 def publish(out: str | Path, *, repo_id: str = DEFAULT_REPO, token: str | None = None) -> str:
-    """Upload ``<out>/bulletins/<month>/`` and ``bulletins/index.json``, nothing else; refuses a smoke build."""
+    """Upload ``<out>/bulletins/<month>/`` (or ``<year>/``) and ``bulletins/index.json``, nothing else; refuses a
+    smoke build."""
     from aquascope.archive.publish import publish_folder
 
     src = Path(out) / FOLDER
@@ -1132,8 +1142,8 @@ def publish(out: str | Path, *, repo_id: str = DEFAULT_REPO, token: str | None =
     if not idx_path.exists():
         raise FileNotFoundError(f"{idx_path} is missing; run the build step first")
     idx = json.loads(idx_path.read_text(encoding="utf-8"))
-    month = (json.loads((src / "build.json").read_text(encoding="utf-8")) if (src / "build.json").exists()
-             else {}).get("month") or idx["latest"]
+    build = json.loads((src / "build.json").read_text(encoding="utf-8")) if (src / "build.json").exists() else {}
+    month = build.get("key") or build.get("month") or idx["latest"]
     built = json.loads((src / month / "bulletin.json").read_text(encoding="utf-8"))
     if built.get("smoke"):
         raise RuntimeError("a smoke build is never published: its few gauges would stand for the month")
@@ -1153,6 +1163,7 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--archive", required=True, help="stations.parquet, obs/discharge/*.parquet, basins/, bulletins/")
     b.add_argument("--out", required=True)
     b.add_argument("--month", default=None, help="YYYY-MM (default: the last full month)")
+    b.add_argument("--year", default=None, help="YYYY: the annual edition instead of a month (#895)")
     b.add_argument("--top-up", type=int, default=0, help="Gauges whose missing days are asked of the agency")
     b.add_argument("--workers", type=int, default=4)
     b.add_argument("--time-budget-min", type=float, default=None)
@@ -1168,6 +1179,8 @@ def main(argv: list[str] | None = None) -> int:
         print(publish(a.out, repo_id=a.repo))
         return 0
     started = time.monotonic()
+    if a.year:
+        return _main_year(a, started)
     res = build_bulletin(a.month or None, archive=a.archive, top_up=a.top_up, workers=a.workers,
                          time_budget_s=a.time_budget_min * 60 if a.time_budget_min else None,
                          max_items=40 if a.smoke else None)
@@ -1182,9 +1195,38 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(a.out) / FOLDER
     (root / "index.json").write_text(json.dumps(update_index(prev, res), indent=1, ensure_ascii=False),
                                      encoding="utf-8")
-    (root / "build.json").write_text(json.dumps({"month": res["month"], "smoke": res.get("smoke", False),
+    (root / "build.json").write_text(json.dumps({"month": res["month"], "key": res["month"], "period": "month",
+                                                 "smoke": res.get("smoke", False),
                                                  "seconds": round(time.monotonic() - started, 1)}), encoding="utf-8")
     print(json.dumps({"month": res["month"], "headline": res["headline"], "coverage": {
+        k: v for k, v in res["coverage"].items() if k != "excluded_text"}, "files": written}, indent=1, default=str))
+    return 0
+
+
+def _main_year(a: argparse.Namespace, started: float) -> int:
+    """``build --year YYYY``: the annual edition, written to ``bulletins/<YYYY>/`` and listed under ``years``."""
+    from aquascope import bulletin_year as by
+
+    if a.month:
+        raise SystemExit("give --month or --year, not both")
+    if a.top_up:
+        logger.info("bulletin: the annual edition reads the mirror only; --top-up is ignored")
+    res = by.build_annual(a.year, archive=a.archive, max_items=40 if a.smoke else None)
+    written = by.write_annual(res, a.out)
+    prev_path = Path(a.archive) / FOLDER / "index.json"
+    prev = None
+    if prev_path.exists():
+        try:
+            prev = json.loads(prev_path.read_text(encoding="utf-8"))
+        except ValueError:
+            prev = None
+    root = Path(a.out) / FOLDER
+    (root / "index.json").write_text(json.dumps(by.update_index_year(prev, res), indent=1, ensure_ascii=False),
+                                     encoding="utf-8")
+    (root / "build.json").write_text(json.dumps({"key": res["year"], "year": res["year"], "period": "year",
+                                                 "smoke": res.get("smoke", False),
+                                                 "seconds": round(time.monotonic() - started, 1)}), encoding="utf-8")
+    print(json.dumps({"year": res["year"], "headline": res["headline"], "coverage": {
         k: v for k, v in res["coverage"].items() if k != "excluded_text"}, "files": written}, indent=1, default=str))
     return 0
 

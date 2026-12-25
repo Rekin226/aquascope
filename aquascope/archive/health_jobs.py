@@ -197,7 +197,7 @@ def _skill(root: Path) -> dict[str, Any]:
 
 def _bulletin(root: Path) -> dict[str, Any]:
     build = _read(root / "bulletins" / "build.json")
-    month = build.get("month")
+    month = build.get("key") or build.get("month")  # an annual edition (#895) writes its year as the key
     b = _read(root / "bulletins" / str(month) / "bulletin.json") if month else {}
     cov = b.get("coverage") or {}
     return {"counts": {"classed": cov.get("classed"), "considered": cov.get("considered")},

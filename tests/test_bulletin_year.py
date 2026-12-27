@@ -226,6 +226,20 @@ def archive(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.mark.parametrize(("p10", "flow", "expected"), [(1.123456, 1.123456, 0), (1.12344, 1.12342, 365)])
+def test_low_flow_spells_compare_unrounded_daily_values_and_thresholds(tmp_path, p10, flow, expected):
+    pytest.importorskip("pyarrow")
+    # A constant history gives a known p10. Rounding it up invents a spell at
+    # equality, and rounding it down can hide a genuine spell just below p10.
+    days = pd.date_range("2015-01-01", "2025-12-31")
+    rows = pd.DataFrame({"station_id": "U1", "date": days, "value": np.where(days.year == 2025, flow, p10)})
+    path = tmp_path / "usgs.parquet"
+    _bundle(path, rows)
+    _, daily, thresholds, _ = by.read_year(path, "usgs", 2025)
+    facts = by.gauge_facts(daily, thresholds)[("usgs", "U1")]
+    assert facts["spell_days"] == expected
+
+
 def test_read_year_aggregates_with_arrow_and_takes_the_threshold_from_other_years(archive):
     means, this, thr, last = by.read_year(archive / "obs" / "discharge" / "usgs.parquet", "usgs", 2026)
     u1 = means[means["station_id"] == "U1"].set_index("year")

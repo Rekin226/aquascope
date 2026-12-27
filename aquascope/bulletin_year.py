@@ -24,6 +24,7 @@ without touching the months the Explorer reads:
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -187,10 +188,12 @@ def gauge_facts(year_daily: Any, thresholds: dict[tuple[str, str], float] | None
         key = (str(src), str(sid))
         i = g["value"].to_numpy().argmax()
         t = thr.get(key)
-        t = mb._num(t)
+        # Compare at full precision: rounding p10 can turn equality into a low-flow spell.
+        if t is not None and not math.isfinite(t):
+            t = None
         spell = longest_run_below(g["date"].tolist(), g["value"].tolist(), t)
         out[key] = {"peak_date": g["date"].iloc[i].date().isoformat(), "peak_value": mb._num(g["value"].iloc[i]),
-                    "low_flow_threshold": t, "spell_days": spell["days"], "spell_start": spell["start"],
+                    "low_flow_threshold": mb._num(t), "spell_days": spell["days"], "spell_start": spell["start"],
                     "spell_end": spell["end"]}
     return out
 
@@ -410,8 +413,8 @@ def read_year(path: Any, source: str, year: int) -> tuple[Any, Any, dict[tuple[s
                                                  pc.TDigestOptions(q=LOW_FLOW_QUANTILE))])
     thresholds: dict[tuple[str, str], float] = {}
     for sid, vals in zip(q["station_id"].to_pylist(), q["value_mean_tdigest"].to_pylist()):
-        v = mb._num(vals[0] if vals else None)
-        if v is not None:
+        v = vals[0] if vals else None
+        if v is not None and math.isfinite(v):
             thresholds[(source, str(sid))] = v
     this = day.filter(pc.equal(day["year"], int(year))).to_pandas(date_as_object=False)
     this = this.rename(columns={"value_mean": "value"})[["station_id", "date", "value"]]

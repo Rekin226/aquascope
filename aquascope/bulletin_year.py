@@ -209,14 +209,17 @@ def _skew(countries: list[dict[str, Any]], n: int) -> dict[str, Any]:
 def _coverage_line(b: dict[str, Any]) -> str:
     n = int(b["coverage"]["classed"])
     sk = b["coverage"].get("countries") or {}
-    if not n or not sk.get("top"):
+    if not n:
         return ""
+    unknown = n - sum(c["n"] for c in b["countries"])
+    if not sk.get("top"):
+        return "The country is unknown for every classed gauge."
     names = [f"{mb._country_phrase(c)} ({c['share']} %)" for c in sk["top"]]
     listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     many = mb._plural(int(sk["n_countries"]), "country", "countries")
-    return (f"The {n:,} classed gauges are in {many}, most of them in {listed}. These are shares of gauges, not of "
-            "area, and they say nothing about the rivers of countries with no gauge here: they are not global "
-            "shares.")
+    missing = f" The country is unknown for {mb._plural(unknown, 'gauge')}." if unknown else ""
+    return (f"The bulletin covers {many}. The largest shares of the {n:,} classed gauges come from {listed}.{missing} "
+            "These are shares of gauges, not global shares of river basin area.")
 
 
 def _spells(rows: list[dict[str, Any]], n: int = SPELL_N) -> list[dict[str, Any]]:
@@ -244,18 +247,22 @@ def summary_text(b: dict[str, Any]) -> str:
         return (f"No gauge had {MIN_YEAR_DAYS} days of flow in {y} and {mb.MIN_YEARS} other years to compare with, "
                 "so this bulletin classes none.")
     countries = [c for c in b["countries"] if c.get("country")]
-    where = (f"in {mb._plural(len(countries), 'country', 'countries')}" if len(countries) > 1
-             else f"in {mb._country_phrase(countries[0])}" if countries else "")
+    where = (f" in {mb._plural(len(countries), 'country', 'countries')}" if len(countries) > 1
+             else f" in {mb._country_phrase(countries[0])}" if countries else "")
+    if sum(c["n"] for c in countries) != n:
+        where = ""
     c = b["counts"]
     low, mid, high = c["much_below"] + c["below"], c["normal"], c["above"] + c["much_above"]
-    parts = [f"In {y}, {mb._plural(n, 'gauge')} {where} had at least {MIN_YEAR_DAYS} days of flow and "
+    parts = [f"In {y}, {mb._plural(n, 'gauge')}{where} had at least {MIN_YEAR_DAYS} days of flow and "
              f"{mb.MIN_YEARS} or more other years to compare with."]
     parts.append(f"The year's mean flow was normal at {mb._pct(mid, n)} % of them, below or much below normal at "
                  f"{mb._pct(low, n)} % and above or much above normal at {mb._pct(high, n)} %.")
     big = [c for c in countries if c["n"] >= mb.MIN_COUNTRY_GAUGES and c.get("median_percentile") is not None]
-    if len(big) >= 2:
-        dry = min(big, key=lambda c: c["median_percentile"])
-        wet = max(big, key=lambda c: c["median_percentile"])
+    big.sort(key=lambda c: c["median_percentile"])
+    # Only single out countries if both extremes are unique.
+    if (len(big) >= 2 and big[0]["median_percentile"] < big[1]["median_percentile"]
+            and big[-2]["median_percentile"] < big[-1]["median_percentile"]):
+        dry, wet = big[0], big[-1]
         parts.append(f"{mb._country_phrase(dry, start=True)} was the driest, its median gauge at the "
                      f"{mb._ordinal(int(round(dry['median_percentile'])))} percentile ({dry['median_label']}); "
                      f"{mb._country_phrase(wet)} the wettest, at the "

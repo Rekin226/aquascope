@@ -136,6 +136,34 @@ def test_the_summary_and_coverage_line_never_call_the_shares_global():
     assert b["headline"] == "2026: 33 % of 3 gauges below normal, 33 % normal, 33 % above."
 
 
+def test_equal_country_medians_do_not_name_one_country_as_both_driest_and_wettest():
+    size = bulletin.MIN_COUNTRY_GAUGES
+    codes = ["USA"] * size + ["GBR"] * size
+    means = pd.DataFrame([("test", str(i), year, 10.0, 365)
+                          for i in range(len(codes)) for year in range(2015, 2026)],
+                         columns=["source", "station_id", "year", "mean", "n_days"])
+    cat = [{"source": "test", "station_id": str(i), "country": code} for i, code in enumerate(codes)]
+    summary = by.compute_annual(means, 2025, catalog=cat)["summary"]
+    assert "driest" not in summary and "wettest" not in summary
+
+    means.loc[(means.year == 2025) & (means.station_id.astype(int) < size), "mean"] = 1.0
+    summary = by.compute_annual(means, 2025, catalog=cat)["summary"]
+    assert "driest" in summary and "wettest" in summary
+
+
+def test_missing_country_metadata_does_not_locate_all_gauges_in_the_one_known_country():
+    means = pd.DataFrame([("usgs", sid, year, 10.0, 365)
+                          for sid in ("U1", "U2", "U3") for year in range(2015, 2026)],
+                         columns=["source", "station_id", "year", "mean", "n_days"])
+    cat = [{"source": "usgs", "station_id": "U1", "country": "USA"}]
+    b = by.compute_annual(means, 2025, catalog=cat)
+    assert b["summary"].startswith("In 2025, 3 gauges had at least")
+    line = b["coverage"]["line"]
+    assert "the United States (33 %)" in line and "most of them" not in line
+    assert "2 gauges" in line and "unknown" in line
+    assert "unknown for every" in by.compute_annual(means, 2025)["coverage"]["line"]
+
+
 def test_the_wmo_side_by_side_uses_the_report_numbers_and_names_both_methods():
     b = _sample()
     assert [(r["class"], r["observed"], r["wmo"]) for r in b["wmo"]["rows"]] == [

@@ -163,7 +163,7 @@ mypy aquascope/path/to/your_file.py --follow-imports=skip --ignore-missing-impor
 
 ## Code of Conduct
 
-Be respectful, inclusive, and constructive. We follow the [Contributor Covenant](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+Be respectful, inclusive, and constructive. Everyone taking part in AquaScope follows our [Code of Conduct](CODE_OF_CONDUCT.md) (the Contributor Covenant 2.1). To report a problem, email abdoulrachid03@gmail.com.
 
 ## License
 

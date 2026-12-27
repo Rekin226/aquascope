@@ -7,6 +7,9 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+### Added
+- **The observed year: an annual bulletin from gauges** (#895): `python -m aquascope.bulletin build --year YYYY` (`aquascope.bulletin_year`) ranks each Archive gauge's annual mean flow against its own other years (330 days a year, 10 years) in the same five HydroSOS classes, rolls it up per country and basin, and adds the year's highest-flow day and longest low-flow spell (consecutive days below the gauge's own 10th percentile). The bulletin sets its shares next to WMO's modelled 2025 statement (36 % below, 36 % normal, 21 % above, of basin area) and states which countries the gauges are in, so the shares are never read as global. It writes `bulletins/<YYYY>/` and lists it under `years` in `bulletins/index.json`; the months the Explorer reads are untouched. The bulletin workflow builds last year's edition on 6 January, or any year from a `year` dispatch input.
+
 ### Fixed
 - **`taiwan_moenv` no longer crashes on a clean install** (#886): removed the undeclared `urllib3` import and its dead `InsecureRequestWarning` filter from `CachedHTTPClient`; httpx never emits that warning. `tests/test_registry_core_install.py` builds every registered source with `urllib3` blocked.
 - **Cite 1.7.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.7.0's Zenodo DOI (10.5281/zenodo.25454086). The DOIs for v1.5.0 (10.5281/zenodo.24892372) and v1.6.0 (10.5281/zenodo.25156918) are recorded too, since their follow-ups were missed.

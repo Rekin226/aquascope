@@ -8,6 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Fixed
+- **Flood-frequency fits no longer drop annual peaks that share a calendar year**: `flood_analysis`, `fit_gev` and `fit_lp3` grouped their input by calendar year, but USGS and other agencies publish one peak per water year (October to September), so the smaller of two peaks in one calendar year was silently discarded. On the Potomac (USGS 01646500) that used 80 of 95 peaks. They now group by water year, drop a first or last water year that a daily record spans by less than 80 %, and warn when dated annual peaks still collide. **Return levels fitted from a daily record will change**; `year_start_month=1` restores calendar years. The Explorer's own flood fits keep calendar years. The Potomac docs page is corrected.
 - **`taiwan_moenv` no longer crashes on a clean install** (#886): removed the undeclared `urllib3` import and its dead `InsecureRequestWarning` filter from `CachedHTTPClient`; httpx never emits that warning. `tests/test_registry_core_install.py` builds every registered source with `urllib3` blocked.
 - **Cite 1.7.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.7.0's Zenodo DOI (10.5281/zenodo.25454086). The DOIs for v1.5.0 (10.5281/zenodo.24892372) and v1.6.0 (10.5281/zenodo.25156918) are recorded too, since their follow-ups were missed.
 

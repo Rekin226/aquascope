@@ -10,7 +10,7 @@ Runtime: ~3 minutes (cold cache). Source notebook: [`Rekin226/aquascope-demos`](
 
 USGS gauge **01646500** has one of the longest continuous peak-flow records in the eastern United States. Annual peaks go back to **1930**, including the historic **March 1936 flood** (≈ 484,000 cfs). It's a textbook reference site for **Bulletin 17C flood frequency analysis**, the federal standard used by FEMA, USACE, and state DOTs to set design floods for bridges, levees, and floodplain maps.
 
-This case fits a **Log-Pearson Type III (LP3)** distribution to the annual peak series and a **GEV** for comparison, reports 10 / 50 / 100 / 500-year flood estimates with bootstrap confidence intervals, and validates the result against the FEMA Flood Insurance Study estimates for the same gauge.
+This case fits a **Log-Pearson Type III (LP3)** distribution to the annual peak series and a **GEV** for comparison, reports 10 / 50 / 100 / 500-year flood estimates with confidence intervals, and validates the result against the FEMA Flood Insurance Study estimates for the same gauge.
 
 ---
 
@@ -29,7 +29,7 @@ from dataretrieval import nwis            # USGS's official client
 from aquascope.api import flood_analysis
 from aquascope.viz import qq_diagnostic_plot
 
-# 1. Fetch the annual peak series (1931–2025, n = 80)
+# 1. Fetch the annual peak series (water years 1931–2025, n = 95)
 peaks = nwis.get_record(sites="01646500", service="peaks")
 annual_max = peaks["peak_va"].dropna()
 
@@ -56,16 +56,21 @@ Data is fetched via the `dataretrieval` package (USGS's official Python client) 
 
 ## Verified results
 
-Run on 2026-08-12, n = 95 annual peaks (1931–2025):
+All 95 annual peaks, water years 1931 to 2025:
 
 | Return period |   LP3 (Bulletin 17C) |   LP3 90 % CI  | GEV (L-moments) |
 | :-----------: | -------------------: | :------------: | --------------: |
-|     10 yr     |          236,820 cfs | [207k, 271k]   |     221,373 cfs |
-|     50 yr     |          374,509 cfs | [312k, 449k]   |     358,301 cfs |
-|  **100 yr**   |      **443,154 cfs** | **[363k, 542k]** | **431,987 cfs** |
-|    500 yr     |          629,636 cfs | [494k, 803k]   |     649,585 cfs |
+|     10 yr     |          225,803 cfs | [200k, 254k]   |     221,373 cfs |
+|     50 yr     |          353,974 cfs | [301k, 416k]   |     358,301 cfs |
+|  **100 yr**   |      **417,601 cfs** | **[349k, 500k]** | **431,987 cfs** |
+|    500 yr     |          589,833 cfs | [474k, 734k]   |     649,585 cfs |
 
-The 1936 St. Patrick's Day flood (484,000 cfs) sits within the LP3 100-year 90 % confidence interval, consistent with the historic event being approximately a 100-year flood.
+The 1936 St. Patrick's Day flood (484,000 cfs) sits within the LP3 100-year 90 % confidence interval.
+
+!!! note "Corrected"
+    Earlier versions of this page reported LP3 values from 80 of the 95 peaks (443,154 cfs at 100 years). AquaScope
+    grouped the peaks by calendar year, while USGS publishes one per water year, so 15 peaks that shared a calendar
+    year with a larger one were dropped.
 
 ---
 
@@ -73,18 +78,18 @@ The 1936 St. Patrick's Day flood (484,000 cfs) sits within the LP3 100-year 90 %
 
 **Reference:** FEMA Flood Insurance Study, District of Columbia, Washington D.C., FIS Number 110001V000A, revised 2010-09-27 ([msc.fema.gov FIS](https://map1.msc.fema.gov/data/11/S/PDF/110001V000A.pdf) · also at [ncpc.gov](https://www.ncpc.gov/docs/DC_Flood_Insurance_Study_Pre-17th_Street_Levee.pdf)), **Table 4, page 15**: the 2005 USACE Bulletin 17B / LP3 update of the effective 1985 hydrology for gauge 01646500.
 
-The FIS used Bulletin 17B / HEC-FFA with data through 2003 (~73 annual peaks plus the 1889 historical peak), station skew 0.3, no regional weighting. This case extends the record through 2025 (80 annual peaks) and uses Bulletin 17C-style weighted regional skew (0.4). We consider the result correct if every return period (10, 50, 100, 500 yr) falls within ±10 % of the FIS value.
+The FIS used Bulletin 17B / HEC-FFA with data through 2003 (73 annual peaks plus the 1889 historical peak), station skew 0.3, no regional weighting. The check therefore fits the same years, 1931 to 2003, and asks every LP3 value to fall within ±10 % of the FIS.
 
-| Return period | LP3 here (1931–2025) | GEV here (1931–2025) | FIS 2010 (1931–2003) | LP3 Δ % | GEV Δ % | Both within ±10 % |
-| :-----------: | -------------------: | -------------------: | -------------------: | :-----: | :-----: | :---------------: |
-|     10 yr     |          236,820 cfs |          221,373 cfs |          240,000 cfs |  -1.3 % |  -7.8 % |         ✅        |
-|     50 yr     |          374,509 cfs |          358,301 cfs |          395,000 cfs |  -5.2 % |  -9.3 % |         ✅        |
-|  **100 yr**   |      **443,154 cfs** |      **431,987 cfs** |      **475,000 cfs** | **-6.7 %** | **-9.1 %** |      ✅        |
-|    500 yr     |          629,636 cfs |          649,585 cfs |          698,000 cfs |  -9.8 % |  -6.9 % |         ✅        |
+| Return period | LP3, 1931–2003 | FIS 2010 (1931–2003) | Δ % | Within ±10 % | LP3, 1931–2025 | Δ % |
+| :-----------: | -------------: | -------------------: | :-: | :----------: | -------------: | :-: |
+|     10 yr     |    237,939 cfs |          240,000 cfs | -0.9 % | ✅ |    225,803 cfs |  -5.9 % |
+|     50 yr     |    392,727 cfs |          395,000 cfs | -0.6 % | ✅ |    353,974 cfs | -10.4 % |
+|  **100 yr**   | **473,112 cfs** |     **475,000 cfs** | **-0.4 %** | ✅ | **417,601 cfs** | **-12.1 %** |
+|    500 yr     |    700,244 cfs |          698,000 cfs | +0.3 % | ✅ |    589,833 cfs | -15.5 % |
 
-**Overall: PASS.** The small systematic underestimate at long return periods is expected. The FIS censors the 1889 historical peak into the analysis (raising the upper tail), while this run uses only the 1931–2025 systematic record with weighted regional skew.
+**Same years: PASS. Full record: outside ±10 % at 50, 100 and 500 years.** The method reproduces the FIS. The full-record estimates are lower because the 22 peaks added since 2003 lower the fitted spread and skew, so they are an update of the FIS and not a check against it. This fit also leaves out the 1889 historical peak.
 
-Both estimators are checked against the reference on purpose. Before 0.10.0 only LP3 was validated here, and a sign error in the GEV L-moment estimator left that column reading 54 % below the FIS at the 500-year level for nine releases without anything failing.
+The GEV fit, over the same 1931 to 2003 peaks, is within ±10 % at 10, 50 and 100 years (-3.3 %, +1.0 %, +4.1 %) and 13.8 % above the FIS at 500 years.
 
 ---
 

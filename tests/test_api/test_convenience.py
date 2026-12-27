@@ -78,7 +78,8 @@ class TestFloodAnalysis:
         q = _daily_discharge()  # 2,200 daily values spanning 7 calendar years
         result = flood_analysis(q, method=method)
 
-        assert len(result.annual_max) == q.index.year.nunique()
+        # 2000-01-01 to 2006-01-08 holds five complete water years, 2001 to 2005.
+        assert list(result.annual_max.index.year) == [2001, 2002, 2003, 2004, 2005]
         assert len(result.annual_max) < 10
 
     def test_all_methods_agree_on_the_annual_maximum_series(self):
@@ -112,10 +113,30 @@ class TestFloodAnalysis:
         from aquascope.hydrology.flood_frequency import fit_gumbel
 
         q = _daily_discharge()
-        expected = fit_gumbel(q.resample("YS").max().dropna(), return_periods=[100])
+        water_year = q.index.year + (q.index.month >= 10)
+        maxima = q.groupby(water_year).max().loc[2001:2005]  # the complete water years
+        expected = fit_gumbel(maxima, return_periods=[100])
         actual = flood_analysis(q, method="gumbel", return_periods=[100])
 
         assert actual.return_periods[100] == pytest.approx(expected.return_periods[100])
+
+    @pytest.mark.parametrize("method", ["gumbel", "gev_lmoments", "gev", "lp3"])
+    def test_dated_annual_peaks_sharing_a_calendar_year_are_all_fitted(self, method):
+        """One peak per water year goes in, so every one of them must be fitted."""
+        from aquascope.api import flood_analysis
+
+        dates = ["1984-02-15", "1985-05-24", "1985-11-05", "1987-04-16", "1988-01-20", "1989-04-26", "1990-01-01"]
+        peaks = pd.Series([38700.0, 20700.0, 90600.0, 33800.0, 25900.0, 38500.0, 32200.0], index=pd.to_datetime(dates))
+
+        ci_level = None if method == "gev" else 0.90  # skip the GEV bootstrap; only the sample matters here
+
+        fitted = flood_analysis(peaks, method=method, return_periods=[10], ci_level=ci_level).annual_max
+        assert sorted(fitted) == sorted(peaks)
+
+        by_calendar = flood_analysis(
+            peaks, method=method, return_periods=[10], ci_level=ci_level, year_start_month=1
+        ).annual_max
+        assert len(by_calendar) == 6
 
 
 # ---------------------------------------------------------------------------

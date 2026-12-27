@@ -8,14 +8,24 @@ name: Monthly bulletin
 # It writes ONLY those paths in the Archive dataset; the catalogue and the observations are never touched.
 # Same HF_TOKEN secret as the harvest. A smoke run takes a few gauges per source and never publishes.
 # Locally: python -m aquascope.bulletin build --archive DIR --out DIR [--month YYYY-MM]
+#
+# The observed year (#895): on 6 January the same job writes last year's annual edition instead, from the mirror
+# only (no agency top-up), to bulletins/<YYYY>/, listed under "years" in bulletins/index.json (the months and
+# "latest", which the Explorer opens, are kept). Dispatch with a year to rebuild one:
+#   python -m aquascope.bulletin build --archive DIR --out DIR --year YYYY
 
 on:
   schedule:
     - cron: "17 8 3 * *"  # the 3rd of every month, 08:17 UTC (after the model-skill run starts at 05:41)
+    - cron: "47 9 6 1 *"  # 6 January, 09:47 UTC: last year's annual edition (after Monday's harvest)
   workflow_dispatch:
     inputs:
       month:
         description: "Month to write, YYYY-MM (empty = last month)"
+        type: string
+        default: ""
+      year:
+        description: "Year to write instead of a month, YYYY (the annual edition, #895)"
         type: string
         default: ""
       publish:
@@ -79,10 +89,24 @@ jobs:
       - name: Build the bulletin
         env:
           MONTH: ${{ inputs.month }}
+          YEAR: ${{ inputs.year }}
           SMOKE: ${{ inputs.smoke }}
+          SCHEDULE: ${{ github.event.schedule }}
+          ANNUAL_CRON: "47 9 6 1 *"
         run: |
           set -euo pipefail
           ARGS=(--archive archive --out out --workers 4)
+          if [ "${SCHEDULE:-}" = "$ANNUAL_CRON" ] && [ -z "${YEAR:-}" ]; then
+            YEAR=$(( $(date -u +%Y) - 1 ))
+          fi
+          if [ -n "${YEAR:-}" ]; then
+            [[ "$YEAR" =~ ^[0-9]{4}$ ]] || { echo "::error::year must be YYYY"; exit 1; }
+            [ -z "${MONTH:-}" ] || { echo "::error::give a month or a year, not both"; exit 1; }
+            ARGS+=(--year "$YEAR")
+            if [ "${SMOKE:-}" = "true" ]; then ARGS+=(--smoke); fi
+            python -m aquascope.bulletin build "${ARGS[@]}"
+            exit 0
+          fi
           if [ -n "${MONTH:-}" ]; then
             [[ "$MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]] || { echo "::error::month must be YYYY-MM"; exit 1; }
             ARGS+=(--month "$MONTH")
@@ -104,10 +128,11 @@ jobs:
           if not build.exists():
               print("## Monthly bulletin\n\nnothing written (the run stopped early)")
               raise SystemExit
-          month = json.loads(build.read_text())["month"]
+          meta = json.loads(build.read_text())
+          month = meta.get("key") or meta["month"]
           b = json.loads((root / month / "bulletin.json").read_text())
           c = b["coverage"]
-          print(f"## State of the rivers, {b['label']}\n")
+          print(f"## {b.get('title', 'State of the rivers')}, {b['label']}\n")
           print(b["summary"] + "\n")
           print(f"**Classed:** {c['classed']} of {c['considered']} gauges; smoke: {b.get('smoke', False)}\n")
           print("| left out because | gauges |\n| --- | ---: |")

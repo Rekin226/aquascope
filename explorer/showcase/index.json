@@ -1,24 +1,48 @@
 {
- "generated": "2026-09-21T11:04:23+00:00",
- "aquascope_version": "0.18.0",
+ "generated": "2026-12-14T22:55:26+00:00",
+ "aquascope_version": "1.6.0",
  "note": "Recorded answers: the prose was written once by the model named in each entry. The tools can be re-run live in the page, with no key.",
  "examples": [
   {
-   "id": "seine-loire-lowflow",
-   "question": "Compare the low flows (Q95) of the Seine at Paris and the Loire at Blois.",
-   "shows": "Two records in one answer, with the flow-duration curve behind each.",
+   "id": "cambridge-groundwater",
+   "question": "Which UK boreholes near Cambridge have the longest groundwater records?",
+   "shows": "Searching the catalog by place and variable rather than by name.",
    "tools": [
-    "find_stations",
-    "find_stations",
     "assess_site",
-    "low_flow_context",
-    "low_flow_context"
+    "assess_site",
+    "find_stations",
+    "find_stations",
+    "run_python",
+    "find_stations",
+    "find_stations",
+    "find_stations"
    ],
-   "steps": 6,
+   "steps": 8,
    "model": "openai/gpt-oss-120b",
    "provider": "groq",
-   "recorded": "2026-09-21T10:52:20+00:00",
-   "checks_passed": 5,
+   "recorded": "2026-12-07T17:27:30+00:00",
+   "checks_passed": 3,
+   "checks_total": 4
+  },
+  {
+   "id": "kingston-flood",
+   "question": "What is the 100-year flood of the Thames at Kingston, and how sure can we be?",
+   "shows": "Finding a gauge, fitting a flood frequency curve, and quoting the confidence interval.",
+   "tools": [
+    "assess_site",
+    "assess_site",
+    "flood_frequency",
+    "find_stations",
+    "find_stations",
+    "find_stations",
+    "find_stations",
+    "assess_site"
+   ],
+   "steps": 8,
+   "model": "openai/gpt-oss-120b",
+   "provider": "groq",
+   "recorded": "2026-12-07T17:12:53+00:00",
+   "checks_passed": 4,
    "checks_total": 5
   },
   {
@@ -28,15 +52,38 @@
    "tools": [
     "find_stations",
     "assess_site",
-    "assess_site",
-    "analyze_station"
+    "analyze_station",
+    "run_python",
+    "change_points",
+    "run_python"
    ],
-   "steps": 5,
+   "steps": 7,
    "model": "openai/gpt-oss-120b",
    "provider": "groq",
-   "recorded": "2026-09-21T10:55:19+00:00",
-   "checks_passed": 6,
+   "recorded": "2026-12-07T17:20:24+00:00",
+   "checks_passed": 4,
    "checks_total": 6
+  },
+  {
+   "id": "seine-loire-lowflow",
+   "question": "Compare the low flows (Q95) of the Seine at Paris and the Loire at Blois.",
+   "shows": "Two records in one answer, with the flow-duration curve behind each.",
+   "tools": [
+    "assess_site",
+    "assess_site",
+    "find_stations",
+    "low_flow_context",
+    "low_flow_context",
+    "low_flow_context",
+    "low_flow_context",
+    "low_flow_context"
+   ],
+   "steps": 8,
+   "model": "openai/gpt-oss-120b",
+   "provider": "groq",
+   "recorded": "2026-12-07T17:17:39+00:00",
+   "checks_passed": 4,
+   "checks_total": 5
   },
   {
    "id": "taipei-london-climate",
@@ -44,27 +91,19 @@
    "shows": "Two points with no gauge: ERA5 rainfall, FAO-56 ET0 and the aridity index.",
    "tools": [
     "anywhere",
-    "anywhere"
+    "anywhere",
+    "run_python",
+    "anywhere",
+    "anywhere",
+    "run_python",
+    "describe_catchment",
+    "describe_catchment"
    ],
-   "steps": 3,
+   "steps": 8,
    "model": "openai/gpt-oss-120b",
    "provider": "groq",
-   "recorded": "2026-09-21T10:57:15+00:00",
-   "checks_passed": 4,
-   "checks_total": 4
-  },
-  {
-   "id": "cambridge-groundwater",
-   "question": "Which UK boreholes near Cambridge have the longest groundwater records?",
-   "shows": "Searching the catalog by place and variable rather than by name.",
-   "tools": [
-    "assess_site"
-   ],
-   "steps": 2,
-   "model": "openai/gpt-oss-120b",
-   "provider": "groq",
-   "recorded": "2026-09-21T10:58:13+00:00",
-   "checks_passed": 4,
+   "recorded": "2026-12-07T17:24:04+00:00",
+   "checks_passed": 3,
    "checks_total": 4
   },
   {
@@ -73,13 +112,19 @@
    "shows": "Prediction in ungauged basins: similar catchments, transferred signatures, and the skill of that transfer.",
    "tools": [
     "assess_site",
+    "regionalize_signatures",
+    "regionalize_signatures",
+    "assess_site",
+    "regionalize_signatures",
+    "regionalize_signatures",
+    "regionalize_signatures",
     "regionalize_signatures"
    ],
-   "steps": 3,
+   "steps": 8,
    "model": "openai/gpt-oss-120b",
    "provider": "groq",
-   "recorded": "2026-09-21T10:59:35+00:00",
-   "checks_passed": 4,
+   "recorded": "2026-12-07T17:31:37+00:00",
+   "checks_passed": 3,
    "checks_total": 4
   },
   {
@@ -88,13 +133,14 @@
    "shows": "BasinATLAS attributes for anywhere on land.",
    "tools": [
     "assess_site",
+    "assess_site",
     "describe_catchment"
    ],
-   "steps": 3,
+   "steps": 4,
    "model": "openai/gpt-oss-120b",
    "provider": "groq",
-   "recorded": "2026-09-21T11:01:24+00:00",
-   "checks_passed": 3,
+   "recorded": "2026-12-14T22:51:05+00:00",
+   "checks_passed": 4,
    "checks_total": 4
   },
   {
@@ -104,17 +150,17 @@
    "tools": [
     "find_stations",
     "assess_site",
-    "flood_frequency",
     "similar_basins",
     "flood_frequency",
+    "similar_basins",
+    "similar_basins",
     "run_python",
-    "flood_frequency",
-    "run_python"
+    "similar_basins"
    ],
    "steps": 8,
    "model": "openai/gpt-oss-120b",
    "provider": "groq",
-   "recorded": "2026-09-21T11:04:23+00:00",
+   "recorded": "2026-12-14T22:55:26+00:00",
    "checks_passed": 3,
    "checks_total": 4
   }

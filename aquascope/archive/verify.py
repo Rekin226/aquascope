@@ -266,8 +266,8 @@ def _day_median(series: pd.Series, issue: str, valid: str) -> float:
     if s.empty:
         return float("nan")
     # Both calendar days are placed in a leap year, so 29 February has a place and leap years do not shift.
-    target = pd.Timestamp(valid).replace(year=2000).dayofyear
-    doy = np.array([d.replace(year=2000).dayofyear for d in s.index])
+    target = pd.Timestamp(valid).replace(year=2000).day_of_year
+    doy = np.array([d.replace(year=2000).day_of_year for d in s.index])
     diff = doy - target
     near = np.minimum(np.abs(diff), 366 - np.abs(diff)) <= CLIM_HALF_WINDOW
     # A window over New Year counts as one season, not two years.

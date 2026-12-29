@@ -502,3 +502,11 @@ def test_skill_uses_identical_pairs_and_the_pair_floor():
     assert a["skill_vs_persistence"].iloc[0] == pytest.approx(0.5)
     below = _one(vf.score(pairs, min_pairs=2), "geoglows", "raw", 1)
     assert pd.isna(below["skill_vs_persistence"])
+
+
+def test_beats_persistence_counts_only_scored_gauges_and_no_ties():
+    base = {"model": "glofas", "variant": "raw", "lead_min": 1, "lead_max": 3}
+    gauges = pd.DataFrame([{**base, "skill_vs_persistence": v} for v in (0.2, 0.0, -1.0, None)])
+    assert vf.beats_persistence(gauges) == {"glofas": {"raw": {"1-3": {"n_gauges": 3, "n_beat": 1,
+                                                                       "share": 0.3333}}}}
+    assert vf.beats_persistence(gauges.iloc[3:]) == {}

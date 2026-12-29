@@ -60,6 +60,7 @@ __all__ = [
     "TRACK_DAYS",
     "TRACK_LEADS",
     "TRUST_BANDS",
+    "beats_persistence",
     "by_gauge",
     "climatology",
     "crps_from_quantiles",
@@ -538,6 +539,23 @@ def summary(table: pd.DataFrame, *, min_pairs: int = MIN_PAIRS, inputs: dict[str
     return doc
 
 
+def beats_persistence(gauges: pd.DataFrame) -> dict[str, Any]:
+    """The share of gauges where each model beats persistence, by model, variant and lead window.
+
+    ``gauges`` is what :func:`by_gauge` returns. A gauge counts when it has a skill score (at least the pair floor),
+    and beats persistence when that score is above zero, so a tie does not. Windows are keyed ``"1-3"``.
+    """
+    out: dict[str, Any] = {}
+    if gauges is None or gauges.empty:
+        return out
+    scored = gauges.dropna(subset=["skill_vs_persistence"])
+    for (model, variant, lo, hi), g in scored.groupby(["model", "variant", "lead_min", "lead_max"], sort=True):
+        beat = int((g["skill_vs_persistence"].astype(float) > 0).sum())
+        out.setdefault(model, {}).setdefault(variant, {})[f"{int(lo)}-{int(hi)}"] = {
+            "n_gauges": int(len(g)), "n_beat": beat, "share": round(beat / len(g), 4)}
+    return out
+
+
 # ── reading the Archive ─────────────────────────────────────────────────────
 
 
@@ -681,6 +699,7 @@ def run(out: str | Path, *, archive: str | Path | None = None, repo_id: str = DE
     gauges.to_parquet(folder / GAUGE_TABLE, index=False, compression="zstd")
     doc = summary(table, min_pairs=min_pairs, inputs={**meta, "pairs": int(len(pairs))})
     card = gauges[(gauges["lead_min"] == TRACK_LEADS[0]) & (gauges["lead_max"] == TRACK_LEADS[1])]
+    doc["beats_persistence"] = beats_persistence(gauges)
     doc["gauges"] = {
         "file": f"{FOLDER}/{GAUGE_TABLE}", "window_days": TRACK_DAYS, "leads": list(TRACK_LEADS),
         "first_valid": _plain(card["first_valid"].min()) if len(card) else None,

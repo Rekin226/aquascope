@@ -7,6 +7,14 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-29
+
+The observed year, and flood fits that keep every annual peak. A new annual bulletin ranks each Archive gauge's year
+against its own other years, flood-frequency fits now group by water year so no annual peak is dropped (return levels
+fitted from a daily record will change), forecasts are now scored against persistence and climatology baselines,
+`taiwan_moenv` runs on a clean install, and the project has a Code of Conduct.
+`year_start_month=1` restores calendar years for the flood fits.
+
 ### Added
 - **Share of gauges beating persistence** (#896): the forecast scorecard's `summary.json` has `beats_persistence`, by model, variant and lead window, with the gauge counts behind each share.
 - **Forecast baselines** (#896): `persistence` and `climatology` in `aquascope.archive.verify`, and skill columns with their pair counts in the forecast scorecard. The daily scorecard computes skill against persistence; the climatology columns stay empty until gauge records are wired in.

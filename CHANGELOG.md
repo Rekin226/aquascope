@@ -7,6 +7,11 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+### Added
+- **Listed in the MCP Registry** (#912): `server.json` describes `aquascope mcp` as `io.github.Rekin226/aquascope`
+  (PyPI, stdio, run with `uvx` and the `mcp` extra), the README carries the registry's ownership line, and the release
+  workflow publishes the entry once the version is on PyPI. A test keeps `server.json` in step with the package version.
+
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
   deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).

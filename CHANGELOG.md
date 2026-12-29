@@ -7,6 +7,10 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
+  deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).
+
 ## [1.8.0] - 2026-12-29
 
 The observed year, and flood fits that keep every annual peak. A new annual bulletin ranks each Archive gauge's year

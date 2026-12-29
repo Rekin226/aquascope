@@ -150,6 +150,20 @@ class TestNetLongwaveRadiation:
         rnl = net_longwave_radiation(20.0, 30.0, 2.0, 18.0, 22.0)
         assert rnl > 0
 
+    def test_heavy_cloud_stays_outgoing(self):
+        """Rnl stays an outgoing flux down to total overcast.
+
+        Rs/Rso is bounded to 0.3-1.0 (ASCE-EWRI 2005, Eq. 45). Unbounded, the
+        cloudiness factor (1.35 Rs/Rso - 0.35) turns negative below Rs/Rso =
+        0.26 and Rnl becomes a net longwave gain, which leaves Rn > 0 with no
+        incoming shortwave radiation at all.
+        """
+        rso = 26.53  # clear-sky radiation, Bangkok in October (FAO-56 Example 18)
+        for rs in (0.0, 2.0, 4.0, 6.0, 8.0, 15.0, rso):
+            assert net_longwave_radiation(25.6, 34.8, 2.0, rs, rso) >= 0.0
+
+        assert net_radiation(0.0, rso, 25.6, 34.8, 2.0, 2.0) <= 0.0
+
 
 class TestNetRadiation:
     def test_basic(self):

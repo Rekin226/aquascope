@@ -70,7 +70,9 @@
       "contributions": [
         "plugin",
         "code",
-        "test"
+        "test",
+        "data",
+        "doc"
       ]
     },
     {
@@ -436,6 +438,47 @@
       "contributions": [
         "code",
         "test"
+      ]
+    },
+    {
+      "login": "priyanshiranawat15",
+      "name": "priyanshiranawat15",
+      "avatar_url": "https://avatars.githubusercontent.com/u/147159890?v=4",
+      "profile": "https://github.com/priyanshiranawat15",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "Mohith-Kumar28",
+      "name": "Mohith-Kumar28",
+      "avatar_url": "https://avatars.githubusercontent.com/u/83702382?v=4",
+      "profile": "https://github.com/Mohith-Kumar28",
+      "contributions": [
+        "code",
+        "test",
+        "bug"
+      ]
+    },
+    {
+      "login": "Bhishamt",
+      "name": "Bhisham Thakur",
+      "avatar_url": "https://avatars.githubusercontent.com/u/122654952?v=4",
+      "profile": "https://bhisham-three.vercel.app/",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "NicoACloutier",
+      "name": "Nicolas Antonio Cloutier",
+      "avatar_url": "https://avatars.githubusercontent.com/u/109252777?v=4",
+      "profile": "https://github.com/NicoACloutier",
+      "contributions": [
+        "code",
+        "bug"
       ]
     }
   ],

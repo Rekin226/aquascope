@@ -160,7 +160,9 @@ class _FakeUSGS:
 
 def test_analyze_station_usgs_end_to_end_with_fake_collector():
     fake = _FakeUSGS(_daily_flow(15))
-    with patch.object(analysis, "build_collector", return_value=fake):
+    # The archive now mirrors this station: keep the test on the agency path it is about.
+    with patch.object(analysis, "build_collector", return_value=fake), \
+            patch("aquascope.archive.observations.fetch_archived_series", return_value=None):
         store = {}
         out = analysis.analyze_station("usgs", "USGS-01646500", years=15, store=store)
     assert fake.calls[0]["station_id"] == "USGS-01646500"  # the collector maps the id for NWIS / OGC itself

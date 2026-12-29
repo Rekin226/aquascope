@@ -29,7 +29,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from aquascope.collectors.base import BaseCollector
+from aquascope.collectors.base import BaseCollector, CollectorError
 from aquascope.utils.http_client import CachedHTTPClient
 
 
@@ -43,11 +43,15 @@ class MyReading(BaseModel):
 class MyCollector(BaseCollector):
     name = "my_source"
 
-    def __init__(self, **kwargs):
-        super().__init__(client=CachedHTTPClient(base_url="https://api.example.org", cache_ttl_seconds=3600))
+    def __init__(self, client: CachedHTTPClient | None = None, **kwargs):
+        super().__init__(client=client or CachedHTTPClient(base_url="https://api.example.org"))
 
     def fetch_raw(self, *, station_id: str | None = None, **kwargs):
-        return self.client.get_json(f"stations/{station_id or 'DEFAULT'}/data")
+        path = f"stations/{station_id or 'DEFAULT'}/data"
+        try:
+            return self.client.get_json(path)
+        except Exception as exc:
+            raise CollectorError(f"My source failed for {path}: {exc}", source=self.name, url=path, cause=exc) from exc
 
     def normalise(self, raw):
         return [MyReading(station_id=r["id"], reading_datetime=r["time"], discharge_cms=r["q"]) for r in raw]
@@ -61,6 +65,11 @@ Three points differ from a built-in collector:
   options it was given, plus `api_key` when one is set.
 - **Give `fetch_raw()` usable defaults.** The dashboard's collect page has no station field
   for plugin sources, so it calls `collect()` without arguments.
+
+Two points are the same as for a built-in collector. Raise `CollectorError` from `fetch_raw()`
+when the source fails, so callers can tell a failure from an empty result. And accept an
+optional `client` in `__init__`, so tests can pass a stand-in client instead of reaching the
+network (see `tests/test_example_plugin.py`).
 
 ## Step 2: Export the plugin
 

@@ -54,6 +54,7 @@ class DataSource(str, Enum):
     BOM = "bom"
     COLORADO_CDSS = "colorado_cdss"
     BRAZIL_ANA = "brazil_ana"
+    BRAZIL_ANA_RNQA = "brazil_ana_rnqa"
 
 
 class GeoLocation(BaseModel):

@@ -62,7 +62,7 @@ __all__ = [
     "cell_velocity", "channel_depth", "compare_depths", "corridor",
     "decode_png_rgb", "edge_codes", "flood_reach", "flow_curve", "flow_for", "flow_words", "forecast_series",
     "frame_times",
-    "depth_from_payload", "depth_over_terrain", "depth_payload", "jrc_on_grid", "routed_series",
+    "depth_from_payload", "depth_over_terrain", "depth_payload", "gauge_flow_series", "jrc_on_grid", "routed_series",
     "study_flood_inundation", "to_geotiff", "to_geotiff_bytes", "to_ugrid", "validate_flood_scenario",
     "wall_contact", "wall_words",
     "matched_flow", "pixel_size_m", "plan_window", "prepare_grid", "reach_curve", "return_period_for", "ritter",
@@ -2035,6 +2035,69 @@ def _join(segments: list[tuple[float, float, float, float]]) -> list[list[tuple[
 
 
 # ── hydrographs: the forecast, and a wave routed down the river ───────────
+
+
+def gauge_flow_series(source: str, station_id: str, *, name: str | None = None, start: Any = None,
+                      end: Any = None, period_start: Any = None, years: int | None = None) -> dict[str, Any]:
+    """A gauge's measured discharge as a hydrograph for :func:`prepare_grid`.
+
+    The full record is read unless ``years`` limits it. ``start`` and ``end`` then select an inclusive calendar-day
+    window. The observation reader tries the AquaScope Archive's daily mirror first and the agency as its fallback.
+    Values must be discharge in cubic metres per second; missing, non-finite and negative readings are left out.
+
+    The returned ``t_s`` and ``q`` can travel through Flood It's existing ``{series, label}`` choice. Gauge identity,
+    dates, units, the observed peak and the fetch note travel with them so a caller never presents a measured flow
+    without its station and provenance.
+    """
+    import pandas as pd
+
+    from aquascope.explore import fetch_series
+
+    fetched = fetch_series(source, station_id, years=years, prefer_archive=True, variable="discharge",
+                           period_start=period_start)
+    series = fetched.get("series")
+    unit = str(fetched.get("unit") or "")
+    cms_units = {"m3/s", "m³/s", "m^3/s", "m3s-1", "m3.s-1", "cms", "cumec", "cumecs"}
+    if fetched.get("variable") != "discharge" or series is None or len(series) == 0:
+        raise LookupError(f"No discharge record is available for gauge {source}/{station_id}")
+    if unit.lower().replace(" ", "") not in cms_units:
+        raise ValueError(
+            f"Gauge {source}/{station_id}'s discharge is in {unit or 'an unknown unit'}, not m3/s"
+        )
+
+    index = pd.to_datetime(series.index, errors="coerce", utc=True).tz_convert(None)
+    values = pd.to_numeric(pd.Series(series.to_numpy()), errors="coerce").to_numpy(dtype=float)
+    clean = pd.Series(values, index=index)
+    clean = clean[clean.index.notna() & np.isfinite(clean.to_numpy()) & (clean.to_numpy() >= 0)]
+    clean = clean.groupby(level=0).mean().sort_index()
+    if start is not None:
+        clean = clean[clean.index.normalize() >= pd.Timestamp(start).tz_localize(None).normalize()]
+    if end is not None:
+        clean = clean[clean.index.normalize() <= pd.Timestamp(end).tz_localize(None).normalize()]
+    if len(clean) < 2:
+        window = f" from {start}" if start is not None else ""
+        window += f" to {end}" if end is not None else ""
+        raise LookupError(f"Gauge {source}/{station_id} has fewer than two discharge readings{window}")
+
+    first, last = clean.index[0], clean.index[-1]
+    peak_at = clean.idxmax()
+    display = str(name or f"{source}/{station_id}")
+    label = (
+        f"{display} gauge, measured discharge from {first:%d %b %Y} to {last:%d %b %Y} "
+        "(m³/s)"
+    )
+    return {
+        "t_s": [(date - first).total_seconds() for date in clean.index],
+        "q": [float(value) for value in clean.to_numpy()],
+        "start": first.isoformat(),
+        "end": last.isoformat(),
+        "peak_cms": float(clean.loc[peak_at]),
+        "peak_at": peak_at.isoformat(),
+        "station": {"source": source, "station_id": station_id, "name": name},
+        "unit": "m3/s",
+        "label": label,
+        "note": str(fetched.get("note") or ""),
+    }
 
 
 def forecast_series(river_id: int, *, stats: dict[str, Any] | None = None) -> dict[str, Any]:

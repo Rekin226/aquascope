@@ -214,6 +214,16 @@ SOURCES: dict[str, SourceMeta] = {
         license="unknown", redistributable=False,
         attribution="Agência Nacional de Águas e Saneamento Básico (ANA), Hidroweb",
     ),
+    "brazil_ana_rnqa": _s(
+        key="brazil_ana_rnqa", label="ANA RNQA water quality", region="Brazil",
+        description="Annual mean/min/max of DO, BOD, turbidity, phosphorus, E. coli and IQA at Brazilian stations",
+        agency="Agência Nacional de Águas e Saneamento Básico (ANA)", country="BRA",
+        homepage="https://qualidadedaagua.ana.gov.br/",
+        variables=("water_quality", "indicator"),
+        output_model="WaterQualityAnnualSummary",
+        license="unknown", redistributable=False,
+        attribution="Agência Nacional de Águas e Saneamento Básico (ANA), RNQA water-quality network",
+    ),
     # ── Europe ──────────────────────────────────────────────────────────
     "uk_ea": _s(
         key="uk_ea", label="Environment Agency (England)", region="United Kingdom",
@@ -896,6 +906,7 @@ def build_collector(source_key: str, api_key: str | None = None, **ctor_kwargs):
         "brazil_ana": lambda: c.BrazilANACollector(
             identificador=ctor_kwargs.get("identificador"), senha=ctor_kwargs.get("senha")
         ),
+        "brazil_ana_rnqa": lambda: c.BrazilANARNQACollector(),
         "uk_ea": lambda: c.UKEACollector(),
         "bom": lambda: c.BOMCollector(),
         "colorado_cdss": lambda: c.ColoradoCDSSCollector(api_key=api_key),

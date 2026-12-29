@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Lower bound on the Rs/Rso ratio used in the cloudiness factor of Rnl
-# (ASCE-EWRI 2005, Eq. 45: the factor is limited to 0.05-1.0, so Rs/Rso to 0.3-1.0).
+# (ASCE-EWRI 2005, Eq. 18: the factor is limited to 0.05-1.0, so Rs/Rso to 0.3-1.0).
 RS_RSO_MIN = 0.3
 
 
@@ -250,7 +250,7 @@ def net_longwave_radiation(
         Rnl = σ [(T_max_K⁴ + T_min_K⁴)/2] (0.34 − 0.14√eₐ) (1.35 Rs/Rso − 0.35)
 
     FAO-56 bounds Rs/Rso only from above (≤ 1.0). The lower bound comes from
-    ASCE-EWRI (2005) Eq. 45, which limits the cloudiness factor
+    ASCE-EWRI (2005) Eq. 18, which limits the cloudiness factor
     (1.35 Rs/Rso − 0.35) to 0.05–1.0, i.e. Rs/Rso to 0.3–1.0. Without it the
     factor turns negative under heavy cloud and Rnl becomes a net longwave
     gain, which is unphysical: at Rs = 0 it would leave Rn > 0.
@@ -276,14 +276,14 @@ def net_longwave_radiation(
     References
     ----------
     Allen et al. (1998), Eq. 39. ISBN 92-5-104219-5.
-    ASCE-EWRI (2005), Eq. 45.
+    ASCE-EWRI (2005), Eq. 18.
     """
     sigma = 4.903e-9  # Stefan-Boltzmann constant MJ/K⁴/m²/day
     t_min_k = t_min + 273.16
     t_max_k = t_max + 273.16
     # Avoid division by zero when Rso is 0. The ratio is bounded to 0.3-1.0:
     # below 0.3 the cloudiness factor (1.35 Rs/Rso - 0.35) goes negative and
-    # Rnl stops being an outgoing flux (ASCE-EWRI 2005, Eq. 45).
+    # Rnl stops being an outgoing flux (ASCE-EWRI 2005, Eq. 18).
     rs_rso_ratio = min(max(rs / rso, RS_RSO_MIN), 1.0) if rso > 0 else 0.5
     rnl = (
         sigma

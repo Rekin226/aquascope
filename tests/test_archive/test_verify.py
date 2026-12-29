@@ -463,3 +463,50 @@ def test_a_failed_scorecard_never_costs_the_issue(tmp_path, monkeypatch):
 
     monkeypatch.setattr(vf, "run", boom)
     assert fa.scorecard(tmp_path, {"issues": []}) == {"error": "RuntimeError: hub down"}
+
+
+# ── baselines (#896) ────────────────────────────────────────────────────────
+
+
+def test_persistence_never_sees_past_the_issue_date():
+    issued = pd.DataFrame([_issued_row("geoglows", "A", "2026-10-02", "2026-10-04", 2, 10.0, corrected=None)])
+    status = _status("2026-10-05", [("A", "2026-10-02", 7.0), ("A", "2026-10-03", 999.0),
+                                    ("A", "2026-10-04", 999.0)])
+    assert vf.persistence(issued, vf.observations(status))["mean"].tolist() == [7.0]
+
+
+def test_persistence_never_scores_an_observation_against_itself():
+    # A run started the day before the issue: the valid date is the issue date.
+    issued = pd.DataFrame([_issued_row("geoglows", "A", "2026-10-02", "2026-10-02", 1, 10.0, corrected=None)])
+    status = _status("2026-10-02", [("A", "2026-10-01", 7.0), ("A", "2026-10-02", 999.0)])
+    assert vf.persistence(issued, vf.observations(status))["mean"].tolist() == [7.0]
+
+
+def test_climatology_needs_ten_years():
+    issued = pd.DataFrame([_issued_row("geoglows", "A", "2026-12-30", "2026-12-31", 1, 10.0, corrected=None)])
+    days = [f"{y}-12-31" for y in range(2016, 2026)]
+    record = pd.Series(range(1, 11), index=pd.to_datetime(days))
+    assert vf.climatology(issued, {("usgs", "A"): record})["mean"].tolist() == [5.5]
+    assert vf.climatology(issued, {("usgs", "A"): record.iloc[1:]})["mean"].isna().all()
+
+
+def test_skill_uses_identical_pairs_and_the_pair_floor():
+    pairs = vf.pair(ISSUED, vf.observations(STATUS))
+    pairs["persistence"] = pairs["observed"] * 100  # baseline off by 2 decades, the raw model by 1
+    pairs.loc[pairs["station_id"] == "B", "persistence"] = float("nan")
+    row = _one(vf.score(pairs, min_pairs=1), "geoglows", "raw", 1)
+    assert row["n_pairs"] == 2 and row["n_skill_persistence"] == 1
+    assert row["skill_vs_persistence"] == pytest.approx(0.5)
+    gauges = vf.by_gauge(pairs, min_pairs=1, windows=[(1, 1)])
+    a = gauges[(gauges["station_id"] == "A") & (gauges["model"] == "geoglows") & (gauges["variant"] == "raw")]
+    assert a["skill_vs_persistence"].iloc[0] == pytest.approx(0.5)
+    below = _one(vf.score(pairs, min_pairs=2), "geoglows", "raw", 1)
+    assert pd.isna(below["skill_vs_persistence"])
+
+
+def test_beats_persistence_counts_only_scored_gauges_and_no_ties():
+    base = {"model": "glofas", "variant": "raw", "lead_min": 1, "lead_max": 3}
+    gauges = pd.DataFrame([{**base, "skill_vs_persistence": v} for v in (0.2, 0.0, -1.0, None)])
+    assert vf.beats_persistence(gauges) == {"glofas": {"raw": {"1-3": {"n_gauges": 3, "n_beat": 1,
+                                                                       "share": 0.3333}}}}
+    assert vf.beats_persistence(gauges.iloc[3:]) == {}

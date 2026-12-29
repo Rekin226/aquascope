@@ -7,6 +7,9 @@ All notable changes to AquaScope are documented here.
 
 ## [Unreleased]
 
+### Documentation
+- Add a survey of Burkina Faso DGREH hydrological publications, request-based access and unresolved reuse terms (#446).
+
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
   deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).

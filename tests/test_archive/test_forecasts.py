@@ -19,6 +19,12 @@ TODAY = date(2026, 10, 8)
 WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "forecast-archive.yml"
 
 
+@pytest.fixture(autouse=True)
+def _no_record_downloads(monkeypatch):
+    """The scorecard reads gauge records from the Hub for climatology: tests must not."""
+    monkeypatch.setattr("aquascope.archive.observations.fetch_archived_series", lambda *a, **k: None)
+
+
 def _series(end: str = "2026-10-08", start: str = "1990-01-01") -> pd.Series:
     idx = pd.date_range(start, end, freq="D")
     return pd.Series(50 + 30 * np.sin(2 * np.pi * idx.dayofyear.to_numpy() / 365.25), index=idx)

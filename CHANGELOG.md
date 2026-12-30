@@ -8,6 +8,8 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- **Climatology skill in the daily scorecard** (#896): gauge records are read within the time budget, and `climatology()` is much faster.
+- **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.
 - **Listed in the MCP Registry** (#912): `server.json` describes `aquascope mcp` as `io.github.Rekin226/aquascope`
   (PyPI, stdio, run with `uvx` and the `mcp` extra), the README carries the registry's ownership line, and the release
   workflow publishes the entry once the version is on PyPI. A test keeps `server.json` in step with the package version.
@@ -15,6 +17,8 @@ All notable changes to AquaScope are documented here.
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
   deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).
+- **Net longwave radiation cites the daily equation**: `eto.net_longwave_radiation` now refers to ASCE-EWRI (2005) Eq. 18
+  for its 0.3-1.0 bound on `Rs/Rso`. Eq. 45, cited in 1.8.0, is the hourly form with the same limits, so no value changes.
 
 ## [1.8.0] - 2026-12-29
 

@@ -15,6 +15,12 @@ from aquascope import cli  # noqa: E402
 from aquascope.archive import verify as vf  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _no_record_downloads(monkeypatch):
+    """The scorecard reads gauge records from the Hub for climatology: tests must not."""
+    monkeypatch.setattr("aquascope.archive.observations.fetch_archived_series", lambda *a, **k: None)
+
+
 def _issued_row(model: str, sid: str, issue: str, valid: str, lead: int, mean: float, *, corrected: float | None,
                 q2: float | None = 100.0, spread: float = 1.0) -> dict:
     row = {"issue_date": issue, "source": "usgs", "station_id": sid, "model": model, "valid_date": valid,
@@ -510,3 +516,40 @@ def test_beats_persistence_counts_only_scored_gauges_and_no_ties():
     assert vf.beats_persistence(gauges) == {"glofas": {"raw": {"1-3": {"n_gauges": 3, "n_beat": 1,
                                                                        "share": 0.3333}}}}
     assert vf.beats_persistence(gauges.iloc[3:]) == {}
+
+
+def test_run_writes_beats_persistence_to_the_summary(tmp_path):
+    # The gauge falls from 20 to 10 overnight: persistence is off by 2, GloFAS is right, GEOGLOWS is off by 10.
+    archive = tmp_path / "arch"
+    for kind in ("issued", "status"):
+        (archive / "forecasts" / kind).mkdir(parents=True)
+    pd.DataFrame([
+        _issued_row("geoglows", "A", "2026-10-01", "2026-10-02", 1, 100.0, corrected=None),
+        _issued_row("glofas", "A", "2026-10-01", "2026-10-02", 1, 10.0, corrected=None),
+    ]).to_parquet(archive / "forecasts" / "issued" / "2026-10-01.parquet")
+    _status("2026-10-02", [("A", "2026-10-01", 20.0), ("A", "2026-10-02", 10.0)]).drop(columns="snapshot").to_parquet(
+        archive / "forecasts" / "status" / "2026-10-02.parquet")
+    vf.run(tmp_path / "out", archive=archive, min_pairs=1)
+    doc = json.loads((tmp_path / "out" / vf.FOLDER / vf.SUMMARY).read_text())
+    lost, won = {"n_gauges": 1, "n_beat": 0, "share": 0.0}, {"n_gauges": 1, "n_beat": 1, "share": 1.0}
+    assert doc["beats_persistence"] == {"geoglows": {"raw": {"1-1": lost, "1-3": lost}},
+                                        "glofas": {"raw": {"1-1": won, "1-3": won}}}
+
+
+def test_read_records_leaves_out_what_cannot_be_read():
+    def fetch(source, station_id):
+        if station_id == "bad":
+            raise OSError("unreadable")
+        return pd.Series([1.0]) if station_id == "A" else None
+
+    got = vf.read_records([("usgs", "A"), ("usgs", "bad"), ("usgs", "none")], fetch)
+    assert list(got) == [("usgs", "A")]
+
+
+def test_run_scores_climatology_from_the_records_it_is_given(tmp_path):
+    archive = _local_archive(tmp_path / "arch")
+    record = pd.Series(10.0, index=pd.date_range("2010-01-01", "2025-12-31"))
+    doc = vf.run(tmp_path / "out", archive=archive, min_pairs=1, fetch_record=lambda source, sid: record)
+    table = pd.read_parquet(tmp_path / "out" / vf.FOLDER / vf.TABLE)
+    assert doc["inputs"]["records"]["read"] == doc["inputs"]["records"]["wanted"] > 0
+    assert table["n_skill_climatology"].sum() > 0

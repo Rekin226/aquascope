@@ -10,6 +10,8 @@ All notable changes to AquaScope are documented here.
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
   deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).
+- **Net longwave radiation cites the daily equation**: `eto.net_longwave_radiation` now refers to ASCE-EWRI (2005) Eq. 18
+  for its 0.3-1.0 bound on `Rs/Rso`. Eq. 45, cited in 1.8.0, is the hourly form with the same limits, so no value changes.
 
 ## [1.8.0] - 2026-12-29
 

@@ -153,7 +153,7 @@ class TestNetLongwaveRadiation:
     def test_heavy_cloud_stays_outgoing(self):
         """Rnl stays an outgoing flux down to total overcast.
 
-        Rs/Rso is bounded to 0.3-1.0 (ASCE-EWRI 2005, Eq. 45). Unbounded, the
+        Rs/Rso is bounded to 0.3-1.0 (ASCE-EWRI 2005, Eq. 18). Unbounded, the
         cloudiness factor (1.35 Rs/Rso - 0.35) turns negative below Rs/Rso =
         0.26 and Rnl becomes a net longwave gain, which leaves Rn > 0 with no
         incoming shortwave radiation at all.

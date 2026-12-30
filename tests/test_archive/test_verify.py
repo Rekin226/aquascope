@@ -510,3 +510,21 @@ def test_beats_persistence_counts_only_scored_gauges_and_no_ties():
     assert vf.beats_persistence(gauges) == {"glofas": {"raw": {"1-3": {"n_gauges": 3, "n_beat": 1,
                                                                        "share": 0.3333}}}}
     assert vf.beats_persistence(gauges.iloc[3:]) == {}
+
+
+def test_run_writes_beats_persistence_to_the_summary(tmp_path):
+    # The gauge falls from 20 to 10 overnight: persistence is off by 2, GloFAS is right, GEOGLOWS is off by 10.
+    archive = tmp_path / "arch"
+    for kind in ("issued", "status"):
+        (archive / "forecasts" / kind).mkdir(parents=True)
+    pd.DataFrame([
+        _issued_row("geoglows", "A", "2026-10-01", "2026-10-02", 1, 100.0, corrected=None),
+        _issued_row("glofas", "A", "2026-10-01", "2026-10-02", 1, 10.0, corrected=None),
+    ]).to_parquet(archive / "forecasts" / "issued" / "2026-10-01.parquet")
+    _status("2026-10-02", [("A", "2026-10-01", 20.0), ("A", "2026-10-02", 10.0)]).drop(columns="snapshot").to_parquet(
+        archive / "forecasts" / "status" / "2026-10-02.parquet")
+    vf.run(tmp_path / "out", archive=archive, min_pairs=1)
+    doc = json.loads((tmp_path / "out" / vf.FOLDER / vf.SUMMARY).read_text())
+    lost, won = {"n_gauges": 1, "n_beat": 0, "share": 0.0}, {"n_gauges": 1, "n_beat": 1, "share": 1.0}
+    assert doc["beats_persistence"] == {"geoglows": {"raw": {"1-1": lost, "1-3": lost}},
+                                        "glofas": {"raw": {"1-1": won, "1-3": won}}}

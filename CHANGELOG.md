@@ -8,6 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- Compare NZ pilot SWOT river levels with the same reach's full daily GEOGLOWS record on shared UTC dates, retaining quality and pairing evidence (#788).
 - **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.
 
 ### Fixed

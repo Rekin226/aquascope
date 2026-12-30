@@ -75,6 +75,7 @@ MODULES: tuple[str, ...] = (
     "aquascope.rivers",
     "aquascope.routing",
     "aquascope.sketch",
+    "aquascope.swot_flow",
     "aquascope.watch",
     "aquascope.waterbalance",
     "aquascope.whatif_map",

@@ -14,7 +14,7 @@ import {
 import {
   BORDERS_CREDIT, DAMS_CREDIT, RECORD_CREDIT, damFacts, damName, notableDams, snapLine,
 } from "./river-core.js?v=__BUILD__";
-import { makeSwotLoader } from "./river-swot.js?v=__BUILD__";
+import { comparisonText, makeSwotLoader } from "./river-swot.js?v=__BUILD__";
 import { setCard, setTab } from "./shell.js?v=__BUILD__";
 import { annualMaxPoints } from "./timeline.js?v=__BUILD__";
 import { call, callLight, ensureCatalogInWorker } from "./worker-client.js?v=__BUILD__";
@@ -83,7 +83,7 @@ function skeleton(t) {
 export function startRiver(t, lat, lon, { gauge = false, area = null } = {}) {
   const r = runs[t];
   const my = ++r.run;
-  Object.assign(r, { lat, lon, gauge, snap: null, reach: null, record: null, recordFor: null });
+  Object.assign(r, { lat, lon, gauge, snap: null, reach: null, record: null, recordFor: null, recordPromise: null });
   announceReach(t, null);
   if (!keepTrace) { clearRiverTrace(); clearRiverNetwork(); }
   keepTrace = false;
@@ -180,6 +180,7 @@ export function takeOfferedReach(t, which) {
 function useReach(t, reach) {
   const r = runs[t];
   r.reach = reach;
+  Object.assign(r, { record: null, recordFor: null, recordPromise: null });
   announceReach(t, reach);
   const swot = part(t, "river-swot");
   if (swot) {
@@ -244,7 +245,70 @@ async function showSwot(t) {
       <table class="ffa"><thead><tr><th>Date (UTC)</th><th>Water level</th><th>Quality flag (raw)</th></tr></thead>
       <tbody>${data.rows.map((row) => `<tr><td>${escapeHtml(row.time)}</td>
         <td>${escapeHtml(fmt(row.wse, 3))} ${escapeHtml(row.units.wse)}</td>
-        <td>${escapeHtml(String(row.quality_flag))}</td></tr>`).join("")}</tbody></table>`;
+        <td>${escapeHtml(String(row.quality_flag))}</td></tr>`).join("")}</tbody></table>
+      <label>Comparison quality policy <select class="river-swot-quality">
+        <option value="0">Good only (0)</option>
+        <option value="0,1">Good + suspect (0, 1; errors possible)</option>
+        <option value="0,1,2">Good + suspect + degraded (0, 1, 2; large errors likely)</option>
+      </select></label>
+      <button type="button" class="btn river-swot-compare">Compare past year with simulated daily flow</button>
+      <div class="river-swot-comparison" role="status"></div>`;
+    const compare = out.querySelector(".river-swot-compare");
+    const quality = out.querySelector(".river-swot-quality");
+    const comparison = out.querySelector(".river-swot-comparison");
+    compare.addEventListener("click", async () => {
+      compare.disabled = true;
+      quality.disabled = true;
+      const quality_flags = quality.value.split(",").map(Number);
+      comparison.textContent = "Loading a year of SWOT levels and the same reach's daily GEOGLOWS simulation…";
+      try {
+        const yearStart = new Date(end.getTime() - 365 * 86_400_000);
+        const [yearData] = await Promise.all([
+          loadSwot(reach.river_id, utc(yearStart), utc(end)), loadRecord(t),
+        ]);
+        if (!current()) return;
+        if (yearData.status !== "ok") {
+          comparison.textContent = "No usable SWOT river observations were returned for the past year's comparison.";
+          return;
+        }
+        if (!r.record || String(r.record.river_id) !== String(reach.river_id)) {
+          comparison.textContent = "The simulated flow record is unavailable. Try loading it again.";
+          return;
+        }
+        const result = await call("swot_flow", { river_id: String(reach.river_id), hydrocron: yearData.hydrocron,
+          quality_flags, start_time: utc(yearStart), end_time: utc(end) });
+        if (!current()) return;
+        if (result.status === "record_not_loaded") {
+          Object.assign(r, { record: null, recordFor: null, recordPromise: null });
+        }
+        comparison.innerHTML = `<p>${escapeHtml(comparisonText(result))}</p>`;
+        if (result.status !== "record_not_loaded") {
+          comparison.innerHTML += `<p class="muted">${escapeHtml(result.flow_source)}, reach ${escapeHtml(result.river_id)};
+            ${escapeHtml(result.units.flow)}. Requested window: ${escapeHtml(result.window.start.slice(0, 10))}
+            to ${escapeHtml(result.window.end.slice(0, 10))}. Selected river quality flags (reach_q):
+            ${escapeHtml(result.quality_flags.join(", "))}.
+            ${result.selected_passes} passes, averaged within each UTC day. Missing days are not filled.</p>
+            <p class="muted">Returned raw flags: ${escapeHtml(Object.entries(result.quality_counts)
+              .map(([flag, count]) => `${flag}: ${count}`).join(", ") || "none")}.
+            Included raw flags: ${escapeHtml(Object.entries(result.selected_quality_counts)
+              .map(([flag, count]) => `${flag}: ${count}`).join(", ") || "none")}.
+            Available simulation: ${escapeHtml(result.flow_record_window.start || "unknown")}
+            to ${escapeHtml(result.flow_record_window.end || "unknown")}.</p>
+            ${result.quality_flags.some((flag) => flag !== 0) ? '<p class="muted">Suspect or degraded observations were explicitly included in this exploratory scenario; their provider quality warnings still apply.</p>' : ""}
+            <p class="muted">Paired-window means are removed; seasonality and trends remain. This is an association
+            between measured elevation and modelled flow, not discharge measured by SWOT, model skill or a rating curve.</p>`;
+          if (result.pairs.length) comparison.innerHTML += `<table class="ffa"><thead><tr><th>UTC day</th>
+            <th>Mean level (m)</th><th>Simulated flow (m³/s)</th><th>Passes</th></tr></thead><tbody>${result.pairs.map((pair) =>
+            `<tr><td>${escapeHtml(pair.date)}</td><td>${escapeHtml(fmt(pair.wse_m, 3))}</td>
+            <td>${escapeHtml(fmt(pair.flow_m3_s, 3))}</td><td>${pair.passes.length}</td></tr>`).join("")}</tbody></table>`;
+        }
+      } catch (err) {
+        if (current()) comparison.textContent = "Could not compare the records. Try again when both sources are available.";
+        console.warn("SWOT flow comparison:", err?.message);
+      } finally {
+        if (current()) { compare.disabled = false; quality.disabled = false; }
+      }
+    });
     part(t, "river-swot-btn").hidden = true;
     setCard(card, "ready");
   } catch (err) {
@@ -254,17 +318,19 @@ async function showSwot(t) {
   }
 }
 
-async function loadRecord(t) {
+function loadRecord(t) {
   const r = runs[t];
   const reach = r.reach;
-  if (!reach || r.recordFor === reach.river_id) return;
+  if (!reach) return;
+  if (r.recordFor === reach.river_id) return r.recordPromise;
   r.recordFor = reach.river_id;
   const my = r.run;
   const card = part(t, "river-record");
   setCard(card, "loading", { message: "Asking GEOGLOWS for 86 years of simulated daily flow (10 to 20 s)…" });
+  r.recordPromise = (async () => {
   try {
     const res = await call("river", { op: "record", args: { river_id: reach.river_id } });
-    if (my !== r.run) return;
+    if (my !== r.run || r.reach !== reach) return;
     if (res.error) {
       r.recordFor = null;
       setCard(card, "empty", { message: res.error });
@@ -273,11 +339,13 @@ async function loadRecord(t) {
     r.record = res;
     renderRecord(t, res);
   } catch (err) {
-    if (my !== r.run) return;
+    if (my !== r.run || r.reach !== reach) return;
     r.recordFor = null;
     console.warn("GEOGLOWS record:", err && err.message);
     setCard(card, "error", { message: "GEOGLOWS did not answer this time; it is slow now and then.", retry: () => loadRecord(t) });
   }
+  })();
+  return r.recordPromise;
 }
 
 function renderRecord(t, res) {

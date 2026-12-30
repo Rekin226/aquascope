@@ -9,6 +9,7 @@ All notable changes to AquaScope are documented here.
 
 ### Added
 - Run experimental offline GR4J/GR5J/GR6J simulation or calibration from daily tables through Workbench, MCP and the hydro CLI.
+- **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.
 
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio

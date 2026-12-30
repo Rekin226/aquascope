@@ -197,7 +197,7 @@ or that reaches its time limit while reading (10 minutes) leaves the published s
 | File | What |
 | --- | --- |
 | `verify/forecast_skill.parquet` | one row per model, variant (`raw`, `corrected`), lead day and month (`YYYY-MM`, or `all`): `model`, `variant`, `lead_day`, `month`, `n_pairs`, `n_gauges`, `first_valid`, `last_valid`, `enough_pairs`, `median_abs_log10_error`, `factor`, `median_log10_error`, `crps_log10`, `n_crps`, `n_threshold`, `hits`, `misses`, `false_alarms`, `correct_negatives`, `hit_rate`, `false_alarm_ratio` |
-| `verify/summary.json` | `about`, `made`, `min_pairs`, `method`, `inputs`, `file`, `pairs` (per model and variant), `headline` (the 1-day lead), `by_lead` |
+| `verify/summary.json` | `about`, `made`, `min_pairs`, `method`, `inputs`, `file`, `pairs` (per model and variant), `headline` (the 1-day lead), `by_lead`, `beats_persistence` (per model, variant and lead window: `n_gauges` with a skill score, `n_beat`, `share`) |
 | `verify/manifest.json` | `updated`, `files`, `n_rows`, `pairs`, `pairs_by_model`, `min_pairs`, `issues`, `snapshots`, `unread`, `complete`, `seconds`, `licence` |
 
 Licence: computed from GEOGLOWS v2 and GloFAS (Open-Meteo) output, both CC BY 4.0, against gauge data under each

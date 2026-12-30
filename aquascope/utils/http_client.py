@@ -203,13 +203,6 @@ class CachedHTTPClient:
         self.rate_limiter = rate_limiter
 
         if not verify and not IS_EMSCRIPTEN:
-            import warnings
-
-            import urllib3
-
-            warnings.filterwarnings(
-                "ignore", category=urllib3.exceptions.InsecureRequestWarning
-            )
             logger.warning(
                 "TLS verification DISABLED for base_url=%s — only use this for "
                 "open-data hosts known to ship broken cert chains.",

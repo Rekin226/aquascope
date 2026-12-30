@@ -57,9 +57,65 @@ class FloodFreqResult:
     n_bootstrap_discarded: int | None = None
 
 
-def _extract_annual_max(discharge: pd.Series) -> pd.Series:
-    """Extract annual maximum discharge from a daily series."""
-    annual = discharge.resample("YS").max().dropna()
+def _extract_annual_max(discharge: pd.Series, *, year_start_month: int = 10) -> pd.Series:
+    """Reduce a dated discharge series to one maximum per water year.
+
+    Agencies publish annual peaks one per *water year*, so two of them often share a calendar year (March 1985
+    and November 1985, say). Grouping by calendar year silently dropped the smaller of the two.
+
+    Parameters
+    ----------
+    discharge:
+        Discharge with a :class:`~pandas.DatetimeIndex`: a daily or sub-daily record, or dated annual peaks.
+    year_start_month:
+        First month of the year. 10 (default) is the US water year, October to September, named by the year it
+        ends in; 1 is the calendar year.
+
+    Returns
+    -------
+    The maxima, each labelled 1 January of its water year, so ``index.year`` is the water year.
+
+    Notes
+    -----
+    A record of daily or finer values that starts or ends part-way through a water year would add a maximum taken
+    from only a few months. The first and last years are dropped when the record spans under 80 % of them (the rule
+    :func:`aquascope.io.engineering.annual_peaks` uses). Dated annual peaks are never dropped for coverage.
+    """
+    if not 1 <= int(year_start_month) <= 12:
+        msg = f"year_start_month must be 1 to 12; got {year_start_month}"
+        raise ValueError(msg)
+    start_month = int(year_start_month)
+
+    if not isinstance(discharge.index, pd.DatetimeIndex):
+        msg = f"discharge needs a DatetimeIndex to find annual maxima; got {type(discharge.index).__name__}"
+        raise TypeError(msg)
+
+    q = discharge.dropna().sort_index()
+    if q.empty:
+        return q
+    idx = q.index
+    # Named by the year it ends in: October 2019 belongs to water year 2020.
+    ends_next_year = (idx.month >= start_month) & (start_month > 1)
+    years = idx.year.to_numpy() + ends_next_year.astype(int)
+    annual = q.groupby(years).max()
+
+    if len(idx) > 1 and pd.Series(idx).diff().median() <= pd.Timedelta(days=1):
+        for year, at_start in ((annual.index[0], True), (annual.index[-1], False)):
+            first = pd.Timestamp(year=int(year) - int(start_month > 1), month=start_month, day=1, tz=idx.tz)
+            end = first + pd.DateOffset(years=1)
+            spanned = (end - idx[0]) if at_start else (idx[-1].normalize() + pd.Timedelta(days=1) - first)
+            if spanned < 0.8 * (end - first):
+                annual = annual.drop(year, errors="ignore")
+    elif len(annual) < len(q) <= 1.5 * len(annual):
+        # Roughly one value a year, yet some years hold two: annual peaks on a different year than this one.
+        logger.warning(
+            "%d of %d annual peaks share a year starting in month %d and were dropped; set year_start_month to "
+            "match how the peaks were compiled (1 = calendar year)",
+            len(q) - len(annual), len(q), start_month,
+        )
+
+    annual.index = pd.DatetimeIndex([pd.Timestamp(year=int(y), month=1, day=1, tz=idx.tz) for y in annual.index],
+                                    name=discharge.index.name)
     return annual
 
 
@@ -69,6 +125,7 @@ def fit_gev(
     return_periods: list[int] | None = None,
     ci_level: float | None = 0.90,
     max_abs_shape: float = 0.5,
+    year_start_month: int = 10,
 ) -> FloodFreqResult:
     """Fit a Generalized Extreme Value (GEV) distribution via MLE with L-moments seeding.
 
@@ -88,6 +145,9 @@ def fit_gev(
         Confidence level for bootstrap CIs (default 0.90).
     max_abs_shape:
         Maximum allowed absolute value for GEV shape parameter |c| (default 0.5).
+    year_start_month:
+        First month of the year used to pick annual maxima: 10 (default) for the US water year, 1 for the
+        calendar year.
 
     Returns
     -------
@@ -100,7 +160,8 @@ def fit_gev(
     """
     from scipy.stats import genextreme
 
-    annual_max = _extract_annual_max(discharge) if isinstance(discharge, pd.Series) else pd.Series(discharge)
+    annual_max = (_extract_annual_max(discharge, year_start_month=year_start_month)
+                  if isinstance(discharge, pd.Series) else pd.Series(discharge))
     data = annual_max.values.astype(np.float64)
     if len(data) < 5:
         msg = f"Need ≥5 years of data; got {len(data)}"
@@ -243,6 +304,7 @@ def fit_lp3(
     regional_skew_mse: float = 0.302,
     ci_level: float = 0.90,
     zero_threshold: float = 0.0,
+    year_start_month: int = 10,
 ) -> FloodFreqResult:
     """Fit a Log-Pearson Type III distribution (Bulletin 17C approach).
 
@@ -261,6 +323,8 @@ def fit_lp3(
             Default ``0.302`` is the USGS nationwide value.
         ci_level: Confidence level for return-period intervals (0 < ci < 1).
         zero_threshold: Values ≤ this are excluded before fitting.
+        year_start_month: First month of the year used to pick annual maxima:
+            10 (default) for the US water year, 1 for the calendar year.
 
     Returns:
         A :class:`FloodFreqResult` with quantile estimates and optional CIs.
@@ -278,7 +342,7 @@ def fit_lp3(
     from scipy.stats import pearson3
     from scipy.stats import t as t_dist
 
-    annual_max = _extract_annual_max(discharge)
+    annual_max = _extract_annual_max(discharge, year_start_month=year_start_month)
 
     # Filter out values at or below zero_threshold
     annual_max = annual_max[annual_max > zero_threshold]

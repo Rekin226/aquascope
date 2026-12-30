@@ -71,8 +71,9 @@ changes can be very close. So a model is also compared with naive forecasts:
   before the valid date, so it is never the value it is scored against. A model run can start before the issue
   date, so persistence may use a newer observation than the lead day suggests.
 - **Climatology**: the gauge's median flow within 7 days either side of the calendar day (a 15-day window), from
-  values dated before the issue date, with at least 10 years contributing. `aquascope.archive.verify.climatology`
-  computes it, but the daily scorecard does not yet, so its skill columns are empty.
+  values dated before the issue date, with at least 10 years contributing. The daily scorecard reads each gauge's
+  record from the Archive within its time budget; `inputs.records` in `summary.json` says how many it wanted and
+  read, and a gauge whose record was not read has no climatology score that day.
 
 A skill score is `1 - error_model / error_baseline`, with both errors taken over the same pairs.
 
@@ -124,7 +125,8 @@ gauges are still `unknown`.
 - **The river card.** A gauge's card lists, per model, "within a factor of X (N pairs, dates)" for 1 to 3 days
   ahead, corrected to the gauge where it was issued so, or "not enough pairs yet". A river reach's card does the
   same for raw forecasts, using the gauge with the most pairs for each model on that reach. Ties are broken
-  by source and station ID. Each line carries its trust badge.
+  by source and station ID. Each line carries its trust badge. A line also says when
+  today's flow did as well as or better than that model at this gauge.
 - **Floods ahead.** A flooded reach's card shows the trust badge of the raw GEOGLOWS forecast (what Floods ahead
   classes) at the best-sampled gauge on the reach, or `unknown` when no gauge on it has been verified.
 - **The legend.** "Forecast track record" in On the map explains the four words and gives every gauge pooled at

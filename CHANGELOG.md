@@ -8,6 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- **Climatology skill in the daily scorecard** (#896): gauge records are read within the time budget, and `climatology()` is much faster.
 - **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.
 
 ### Fixed

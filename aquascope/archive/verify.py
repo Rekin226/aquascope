@@ -67,6 +67,7 @@ __all__ = [
     "observations",
     "pair",
     "persistence",
+    "read_records",
     "read_archive",
     "run",
     "score",
@@ -243,38 +244,61 @@ def climatology(issued: pd.DataFrame, record: dict[tuple[str, str], pd.Series]) 
     :data:`CLIM_MIN_YEARS` years must contribute, otherwise the value is NaN.
     """
     values = np.full(len(issued), np.nan)
-    cache: dict[tuple[tuple[str, str], str, str], float] = {}
+    records: dict[tuple[str, str], tuple[np.ndarray, ...] | None] = {}
+    windows: dict[tuple[tuple[str, str], int], tuple[np.ndarray, ...]] = {}
+    medians: dict[tuple[tuple[str, str], int, int], float] = {}
     if len(issued):
         keys = zip(issued["source"], issued["station_id"].astype(str),
                    issued["issue_date"].astype(str).str[:10], issued["valid_date"].astype(str).str[:10])
         for i, (source, sid, issue, valid) in enumerate(keys):
             key = (source, sid)
-            if key not in record:
+            if key not in records:
+                series = record.get(key)
+                records[key] = None if series is None else _prepare_record(series)
+            if records[key] is None:
                 continue
-            if (key, issue, valid) not in cache:
-                cache[key, issue, valid] = _day_median(record[key], issue, valid)
-            values[i] = cache[key, issue, valid]
+            # Both calendar days are placed in a leap year: 29 February has a place and leap years do not shift.
+            target = pd.Timestamp(valid).replace(year=2000).day_of_year
+            if (key, target) not in windows:
+                windows[key, target] = _window_values(records[key], target)
+            days, flows, seasons = windows[key, target]
+            end = int(np.searchsorted(days, np.datetime64(issue)))  # values dated before the issue date
+            if (key, target, end) not in medians:
+                enough = len(np.unique(seasons[:end])) >= CLIM_MIN_YEARS
+                medians[key, target, end] = float(np.median(flows[:end])) if enough else float("nan")
+            values[i] = medians[key, target, end]
     return _baseline_frame(issued, "climatology", values)
 
 
-def _day_median(series: pd.Series, issue: str, valid: str) -> float:
+def _prepare_record(series: pd.Series) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """A record's finite values in date order, with each date's calendar day and year."""
     index = pd.DatetimeIndex(series.index)
     if index.tz is not None:
         index = index.tz_localize(None)
-    s = pd.Series(pd.to_numeric(series.to_numpy(), errors="coerce"), index=index)
-    s = s[(s.index < pd.Timestamp(issue)) & np.isfinite(s)]
-    if s.empty:
-        return float("nan")
-    # Both calendar days are placed in a leap year, so 29 February has a place and leap years do not shift.
-    target = pd.Timestamp(valid).replace(year=2000).day_of_year
-    doy = np.array([d.replace(year=2000).day_of_year for d in s.index])
+    flows = pd.to_numeric(series.to_numpy(), errors="coerce").astype(float)
+    order = np.argsort(index.values, kind="stable")
+    order = order[np.isfinite(flows[order])]
+    index, flows = index[order], flows[order]
+    leap = pd.to_datetime({"year": np.full(len(index), 2000), "month": index.month, "day": index.day})
+    return index.values, flows, leap.dt.day_of_year.to_numpy(), index.year.to_numpy()
+
+
+def _window_values(record: tuple[np.ndarray, ...], target: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The dates, flows and seasons within the window around calendar day ``target``."""
+    days, flows, doy, year = record
     diff = doy - target
     near = np.minimum(np.abs(diff), 366 - np.abs(diff)) <= CLIM_HALF_WINDOW
     # A window over New Year counts as one season, not two years.
-    season = s.index.year.to_numpy() + np.where(diff > 183, 1, 0) - np.where(diff < -183, 1, 0)
-    if len(np.unique(season[near])) < CLIM_MIN_YEARS:
-        return float("nan")
-    return float(np.median(s.to_numpy()[near]))
+    season = year + np.where(diff > 183, 1, 0) - np.where(diff < -183, 1, 0)
+    return days[near], flows[near], season[near]
+
+
+def read_records(keys: list[tuple[str, str]], fetch: Callable[[str, str], pd.Series | None], *,
+                 workers: int = 8, deadline: float | None = None) -> dict[tuple[str, str], pd.Series]:
+    """``fetch(source, station_id)`` for every key in parallel; a gauge with no record, or not read by
+    ``deadline`` (``time.monotonic()``), is left out."""
+    got, _ = _fetch_within(lambda key: fetch(*key), keys, workers=workers, deadline=deadline)
+    return {key: series for key, series in zip(keys, got) if series is not None}
 
 
 def _skill(model_error: float, baseline_error: float, n: int, min_pairs: int) -> float | None:
@@ -675,18 +699,34 @@ def read_positions(archive: str | Path | None = None, *, repo_id: str = DEFAULT_
 def run(out: str | Path, *, archive: str | Path | None = None, repo_id: str = DEFAULT_REPO,
         since: date | None = None, until: date | None = None, days: int | None = None,
         min_pairs: int = MIN_PAIRS, manifest: dict[str, Any] | None = None, overlay: str | Path | None = None,
-        budget_s: float | None = None) -> dict[str, Any]:
+        budget_s: float | None = None,
+        fetch_record: Callable[[str, str], pd.Series | None] | None = None) -> dict[str, Any]:
     """Read, pair, score and write ``<out>/verify/forecast_skill.parquet``, ``forecast_skill_gauges.parquet``
     (:func:`by_gauge`), ``summary.json`` and ``manifest.json``; returns the summary. ``manifest``,
-    ``overlay`` and ``budget_s`` go to :func:`read_archive`."""
+    ``overlay`` and ``budget_s`` go to :func:`read_archive`.
+
+    ``fetch_record(source, station_id)`` returns a gauge's daily discharge record for climatology. Reading the
+    Hub it defaults to the Archive mirror; with a local ``archive`` and none given, climatology is left empty.
+    Records not read within 80% of ``budget_s`` are left out and counted in ``inputs["records"]``."""
     started = time.monotonic()
     issued, status, meta = read_archive(archive, repo_id=repo_id, since=since, until=until, days=days,
                                         manifest=manifest, overlay=overlay, budget_s=budget_s)
     obs = observations(status)
     pairs = pair(issued, obs)
     if len(pairs):
-        # Climatology is not wired in here yet: it needs each gauge's full record.
         pairs["persistence"] = persistence(pairs, obs)[POINT]
+        if fetch_record is None and archive is None:
+            from aquascope.archive.observations import fetch_archived_series
+
+            def fetch_record(source: str, station_id: str) -> pd.Series | None:
+                return fetch_archived_series(source, station_id, "discharge")
+
+        if fetch_record is not None:
+            keys = sorted(set(zip(pairs["source"], pairs["station_id"].astype(str))))
+            deadline = None if budget_s is None else started + 0.8 * budget_s
+            records = read_records(keys, fetch_record, deadline=deadline)
+            meta["records"] = {"wanted": len(keys), "read": len(records)}
+            pairs["climatology"] = climatology(pairs, records)[POINT]
     table = score(pairs, min_pairs=min_pairs)
     # Positions: the job's own reaches file first, then the archive; skipped once the time budget is spent.
     local = Path(overlay) if overlay and (Path(overlay) / "forecasts" / "reaches.parquet").exists() else None

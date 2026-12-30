@@ -99,6 +99,13 @@ export function trackLine(r, { minPairs = MIN_PAIRS } = {}) {
   return `${label(r)}: within a factor of ${oneDecimal(factor)} (${n} pair${n === 1 ? "" : "s"}${span}).`;
 }
 
+/** As aquascope.forecast_skill.persistence_note: said only when the model did not beat persistence. */
+export function persistenceNote(r, { minPairs = MIN_PAIRS } = {}) {
+  const skill = num(r.skill_vs_persistence);
+  if (skill === null || skill > 0 || (num(r.n_skill_persistence) || 0) < minPairs) return "";
+  return `At ${leadWords(r.lead_min, r.lead_max)}, today's flow did as well as or better than the forecast here.`;
+}
+
 const inWindow = (r, leads) => num(r.lead_min) === leads[0] && num(r.lead_max) === leads[1];
 
 // Prefer the most pairs, breaking ties by gauge ID so parquet row order cannot change the badge.
@@ -133,7 +140,7 @@ export function trackLines(rows, { variant = "corrected", leads = TRACK_LEADS, m
   const days = Math.trunc(num(chosen[0].window_days) || TRACK_DAYS);
   return {
     head: trackHead(days, leads),
-    lines: chosen.map((r) => ({ model: r.model, variant: r.variant, text: trackLine(r, { minPairs }), trust: trustOf(r) })),
+    lines: chosen.map((r) => ({ model: r.model, variant: r.variant, text: [trackLine(r, { minPairs }), persistenceNote(r, { minPairs })].filter(Boolean).join(" "), trust: trustOf(r) })),
   };
 }
 

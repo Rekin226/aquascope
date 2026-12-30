@@ -111,3 +111,12 @@ def test_the_card_floods_ahead_and_the_evidence_tab_are_wired():
     assert 'id="ev-forecasts"' in (EXPLORER / "index.html").read_text(encoding="utf-8")
     app = (EXPLORER / "app.js").read_text(encoding="utf-8")
     assert "initTrackRecord();" in app
+
+
+def test_the_persistence_note_matches_python():
+    rows = [{"model": "glofas", "variant": "raw", "lead_min": 1, "lead_max": 3, "n_pairs": 40, "factor": 1.2,
+             "enough_pairs": True, "trust": "good", "n_skill_persistence": 40, "skill_vs_persistence": skill}
+            for skill in (-0.5, 0.0, 0.2, None)]
+    for row in rows:
+        card = _js(f"m.trackLines({json.dumps([row])}, {{variant: 'raw'}})")
+        assert card == fs.track_lines([row], variant="raw")

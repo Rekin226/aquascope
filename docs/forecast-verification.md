@@ -62,6 +62,41 @@ computed on log10 flow, so a brook and a big river weigh the same and a perfect 
 absolute log10 error. Three quantiles make it coarse and blind to the tails beyond the quartiles; compare it
 between models and leads, not with a CRPS computed from full ensembles elsewhere.
 
+## Baselines and skill: is the forecast better than a naive one?
+
+A factor says how far a forecast was from the gauge, not whether that is good. On a slow river, assuming nothing
+changes can be very close. So a model is also compared with naive forecasts:
+
+- **Persistence**: the last observed flow on or before the issue date, held for every lead day. It is also dated
+  before the valid date, so it is never the value it is scored against. A model run can start before the issue
+  date, so persistence may use a newer observation than the lead day suggests.
+- **Climatology**: the gauge's median flow within 7 days either side of the calendar day (a 15-day window), from
+  values dated before the issue date, with at least 10 years contributing. `aquascope.archive.verify.climatology`
+  computes it, but the daily scorecard does not yet, so its skill columns are empty.
+
+A skill score is `1 - error_model / error_baseline`, with both errors taken over the same pairs.
+
+| Skill | Meaning |
+| --- | --- |
+| above 0 | the model had the smaller error |
+| 0 | a tie |
+| below 0 | the baseline had the smaller error |
+| 1 | the model had no error |
+
+For example, a model error of 0.30 against a persistence error of 0.20 gives `1 - 0.30 / 0.20 = -0.5`: the
+model's error was 50% larger.
+
+| Column | What it compares | Pair count |
+| --- | --- | --- |
+| `skill_vs_persistence` | median absolute log10 error | `n_skill_persistence` |
+| `crps_skill_vs_persistence` | mean CRPS; a single-value baseline's CRPS is its absolute log10 error | `n_crps_skill_persistence` |
+
+The `climatology` columns are named the same way. A score is empty, not zero, with fewer than `--min-pairs` pairs
+or when the baseline's error is zero.
+
+`summary.json` also has `beats_persistence`: for each model, variant and lead window, the gauges with a
+`skill_vs_persistence` (`n_gauges`), those above zero (`n_beat`) and their `share`.
+
 ## Each gauge's track record
 
 `forecast_skill_gauges.parquet` scores every gauge on its own, over the newest 30 days of valid dates in the

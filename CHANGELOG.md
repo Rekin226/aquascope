@@ -10,6 +10,9 @@ All notable changes to AquaScope are documented here.
 ### Added
 - **Climatology skill in the daily scorecard** (#896): gauge records are read within the time budget, and `climatology()` is much faster.
 - **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.
+- **Listed in the MCP Registry** (#912): `server.json` describes `aquascope mcp` as `io.github.Rekin226/aquascope`
+  (PyPI, stdio, run with `uvx` and the `mcp` extra), the README carries the registry's ownership line, and the release
+  workflow publishes the entry once the version is on PyPI. A test keeps `server.json` in step with the package version.
 
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio

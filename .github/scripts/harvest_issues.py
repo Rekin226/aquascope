@@ -5,6 +5,11 @@ CLI (present on GitHub runners) with GITHUB_TOKEN. Deterministic: the
 diagnosis comes from the error text, no LLM. Safe to run locally with
 --dry-run.
 
+A failure whose text is a WAF rejection -- or that comes from a source listed
+in blocked_sources.py, whose agency blocks non-local runners -- is filed as
+"Blocked, not broken": no fix advice, because there is nothing in the code to
+fix (issue #897).
+
 Usage: python .github/scripts/harvest_issues.py archive/health.json [--repo owner/name] [--dry-run]
 """
 
@@ -16,12 +21,27 @@ import subprocess
 import sys
 from pathlib import Path
 
+# blocked_sources.py sits next to this script; make it importable both as a
+# script and when tests load this file by path (the harvest_repair.py pattern).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from blocked_sources import is_blocked_failure  # noqa: E402
+
 LABELS = ["collector-health", "help wanted"]
 TITLE = "collector-health: {source} station catalog failed in the weekly harvest"
+BLOCKED_PREFIX = "Blocked, not broken"
 
 
-def diagnose(error: str) -> str:
+def diagnose(error: str, source: str = "") -> str:
     e = (error or "").lower()
+    # Blocked first (issue #897): an agency that answers non-local runners with
+    # a WAF rejection, or a listed source whose connection was refused, is not
+    # broken code -- telling the reader to fix the URL would be wrong. The
+    # status is not in health.json, so this classifies from the text alone.
+    if is_blocked_failure(e, source=source):
+        return (f"{BLOCKED_PREFIX}: the agency rejects non-local runners (WAF page, refused connection, or an "
+                "HTML 403/451). Not a code fault and there is no URL to fix; the source is listed in "
+                ".github/scripts/blocked_sources.py.")
     if "404" in e:
         return "HTTP 404: the endpoint moved or the dataset id changed. Fix the URL/dataset id in the collector."
     if "429" in e or "too many requests" in e:
@@ -91,7 +111,9 @@ def main() -> int:
         source, ok, error = s["source"], s["ok"], s.get("error") or ""
         existing = find_open_issue(args.repo, source, args.dry_run)
         if not ok:
-            body = "\n".join([
+            cause = diagnose(error, source)
+            blocked = cause.startswith(BLOCKED_PREFIX)
+            parts = [
                 f"The weekly harvest could not read **{source}**'s station catalog "
                 f"({health.get('run_at', '?')}, aquascope {health.get('aquascope_version', '?')}).",
                 "",
@@ -99,22 +121,30 @@ def main() -> int:
                 error[:1500],
                 "```",
                 "",
-                f"**Likely cause:** {diagnose(error)}",
+                f"**{cause}**" if blocked else f"**Likely cause:** {cause}",
                 "",
                 f"Licence: {s.get('license')} · agency: {s.get('agency')} · seconds before failing: {s.get('seconds')}",
-                "",
-                "Reproduce locally:",
-                "```bash",
-                f"aquascope stations --source {source} --format json -o /tmp/{source}.json",
-                "```",
+            ]
+            if not blocked:
+                # No reproduce block for a blocked source: the URL is not the
+                # problem, the runner's region is.
+                parts += [
+                    "",
+                    "Reproduce locally:",
+                    "```bash",
+                    f"aquascope stations --source {source} --format json -o /tmp/{source}.json",
+                    "```",
+                ]
+            parts += [
                 "",
                 (f"Run: {args.run_url}" if args.run_url else ""),
                 "",
                 "_Opened automatically by the harvest workflow; it closes itself when the source is healthy again._",
-            ])
+            ]
+            body = "\n".join(parts)
             if existing:
                 gh("issue", "comment", str(existing), "--repo", args.repo, "--body",
-                   f"Still failing on {health.get('run_at', '?')}:\n\n```\n{error[:800]}\n```\n\n{diagnose(error)}",
+                   f"Still failing on {health.get('run_at', '?')}:\n\n```\n{error[:800]}\n```\n\n{cause}",
                    dry_run=args.dry_run)
                 print(f"[{source}] still failing -> commented on #{existing}")
             else:

@@ -8,9 +8,11 @@ script asks each source for the smallest slice of real data it can serve, one
 row per source, so a broken data path gets its own row instead of hiding behind
 a green harvest.
 
-Two statuses never fail the job: ``NEEDS_KEY`` (a secret this runner does not
-have) and the probes marked ``informational`` (the agency blocks non-local
-runners, or its terms ask for a low crawl rate).
+Three statuses never fail the job: ``NEEDS_KEY`` (a secret this runner does not
+have), ``BLOCKED`` (the agency answers non-local runners with a WAF rejection;
+the list lives in ``blocked_sources.py``), and the probes marked
+``informational`` (a large download, a slow or broken host, or a source whose
+terms ask for a low crawl rate).
 
 Usage::
 
@@ -33,6 +35,12 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+# blocked_sources.py sits next to this script; make it importable both as a
+# script and when tests load this file by path (the harvest_repair.py pattern).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from blocked_sources import is_blocked_failure, is_blocked_source  # noqa: E402
+
 REPO = "Rekin226/aquascope"
 LABEL = "collector-health"
 TITLE = "collector-health: the weekly live collector sweep is failing"
@@ -42,8 +50,9 @@ EMPTY = "EMPTY"
 FAIL = "FAIL"
 TIMEOUT = "TIMEOUT"
 NEEDS_KEY = "NEEDS_KEY"
-STATUS_ORDER = (NEEDS_KEY, FAIL, TIMEOUT, EMPTY, OK)
-FAILING = (FAIL, TIMEOUT, EMPTY)
+BLOCKED = "BLOCKED"
+STATUS_ORDER = (NEEDS_KEY, FAIL, TIMEOUT, BLOCKED, EMPTY, OK)
+FAILING = (FAIL, TIMEOUT, EMPTY)  # BLOCKED is not a failure: the agency answered, with a refusal
 
 
 @dataclass(frozen=True)
@@ -53,8 +62,10 @@ class Probe:
     ``kwargs`` goes to ``collect()``, ``ctor`` to the constructor. ``requires``
     names the environment variables without which the call cannot work; a
     missing one reports ``NEEDS_KEY`` instead of a failure. ``informational``
-    marks a probe whose failure is not a code fault: an agency that blocks
-    non-local runners, or a source whose terms ask for a slow crawl.
+    marks a probe whose failure is not a code fault: a large download, a slow
+    or broken host, or a source whose terms ask for a low crawl rate. An agency
+    that blocks non-local runners is not informational: it reports ``BLOCKED``
+    (see ``blocked_sources.py``).
     """
 
     kwargs: dict = field(default_factory=dict)
@@ -103,8 +114,7 @@ PROBES: dict[str, Probe] = {
     # --- Africa --------------------------------------------------------------
     "south_africa_dws": Probe(
         kwargs={"station_id": "C1H001", "days": 7},
-        informational=True,
-        note="the DWS host answers 403 outside South Africa",
+        note="DWS station C1H001, daily values",
     ),
     # --- Americas ------------------------------------------------------------
     "colorado_cdss": Probe(
@@ -159,8 +169,7 @@ PROBES: dict[str, Probe] = {
     ),
     "eu_wfd": Probe(
         kwargs={"country": "Germany", "year": 2020},
-        informational=True,
-        note="the EEA DiscoData host answers 403 outside the EU",
+        note="EEA DiscoData country report, Germany",
     ),
     # --- Taiwan --------------------------------------------------------------
     # opendata.wra.gov.tw serves these three and taiwan_datagov. Its firewall has rejected GitHub
@@ -168,34 +177,28 @@ PROBES: dict[str, Probe] = {
     # while the same calls pass from Taiwan (#844), so check them from there.
     "taiwan_wra_level": Probe(
         kwargs={},
-        informational=True,
-        note="WRA river level feed; the opendata.wra.gov.tw host rejects non-Taiwan runners",
+        note="WRA river level feed",
     ),
     "taiwan_wra_reservoir": Probe(
         kwargs={},
-        informational=True,
-        note="WRA reservoir storage feed; the opendata.wra.gov.tw host rejects non-Taiwan runners",
+        note="WRA reservoir storage feed",
     ),
     "taiwan_wra_groundwater": Probe(
         kwargs={},
-        informational=True,
-        note="WRA groundwater feed; the opendata.wra.gov.tw host rejects non-Taiwan runners",
+        note="WRA groundwater feed",
     ),
     "taiwan_wra_groundwater_daily": Probe(
         kwargs={},
-        informational=True,
-        note="the WRA groundwater query host answers 403 outside Taiwan",
+        note="WRA groundwater daily feed",
     ),
     "taiwan_wra_fhy": Probe(
         kwargs={},
-        informational=True,
-        note="the FHY API answers 503 from outside Taiwan",
+        note="FHY water resources API",
     ),
     "taiwan_wra_iot": Probe(kwargs={}, note="WRA IoT feed"),
     "taiwan_datagov": Probe(
         kwargs={"limit": 2},
-        informational=True,
-        note="data.gov.tw river level, served from opendata.wra.gov.tw, which rejects non-Taiwan runners",
+        note="data.gov.tw river level observations",
     ),
     "taiwan_civil_iot": Probe(
         kwargs={"top": 2},
@@ -217,8 +220,7 @@ PROBES: dict[str, Probe] = {
     ),
     "korea_wamis": Probe(
         kwargs={"station_id": "1018680", "parameter": "water_level"},
-        informational=True,
-        note="the WAMIS host drops connections from outside Korea",
+        note="WAMIS water level station 1018680",
     ),
     "india_wris": Probe(
         kwargs={
@@ -228,8 +230,7 @@ PROBES: dict[str, Probe] = {
             "startdate": "2023-01-01",
             "enddate": "2023-01-02",
         },
-        informational=True,
-        note="the WRIS host is often unreachable from non-Indian runners",
+        note="WRIS CWC station in Pune district",
     ),
     # --- Oceania -------------------------------------------------------------
     "bom": Probe(
@@ -361,6 +362,16 @@ def _call_with_timeout(fn, seconds: int):
     return box.get("value")
 
 
+def _status_code(exc: BaseException) -> int | None:
+    """Best-effort HTTP status: ``exc.status_code`` or ``exc.response.status_code``."""
+    code = getattr(exc, "status_code", None)
+    if isinstance(code, int):
+        return code
+    response = getattr(exc, "response", None)
+    code = getattr(response, "status_code", None)
+    return code if isinstance(code, int) else None
+
+
 def run_probe(source: str, probe: Probe, *, api_key: str | None = None) -> Outcome:
     from aquascope.registry import build_collector
 
@@ -375,12 +386,20 @@ def run_probe(source: str, probe: Probe, *, api_key: str | None = None) -> Outco
     try:
         result = _call_with_timeout(lambda: collector.collect(**probe.kwargs), probe.timeout)
     except _TimeoutError:
-        return Outcome(source, TIMEOUT, time.monotonic() - started,
+        # A listed source that never answers is how its agency refuses a
+        # non-local runner; an unlisted one is a genuine timeout.
+        status = BLOCKED if is_blocked_source(source) else TIMEOUT
+        return Outcome(source, status, time.monotonic() - started,
                        detail=f"no answer within {probe.timeout}s", note=probe.note,
                        informational=probe.informational)
     except Exception as exc:  # noqa: BLE001 - every collector error becomes a row
-        return Outcome(source, FAIL, time.monotonic() - started, detail=_error_text(exc),
-                       note=probe.note, informational=probe.informational)
+        detail = _error_text(exc)
+        # Classify from the failure response itself: a WAF rejection page, an
+        # HTML 403/451 or a refused connection means the agency answered with a
+        # refusal, not that the collector broke.
+        blocked = is_blocked_failure(detail, source=source, status_code=_status_code(exc))
+        return Outcome(source, BLOCKED if blocked else FAIL, time.monotonic() - started,
+                       detail=detail, note=probe.note, informational=probe.informational)
 
     elapsed = time.monotonic() - started
     records = _count(result)
@@ -398,7 +417,10 @@ def format_summary(outcomes: list[Outcome]) -> str:
         "| source | status | records | seconds | detail |",
         "| --- | --- | --- | --- | --- |",
     ]
+    blocked = [o for o in ordered if o.status == BLOCKED]
     for o in ordered:
+        if o.status == BLOCKED:
+            continue  # listed below, away from the failure table
         mark = " _(informational)_" if o.informational and o.failing else ""
         detail = (o.detail or o.note).replace("|", "\\|").replace("\n", " ")
         lines.append(f"| `{o.source}` | {o.status}{mark} | {o.records} | {o.seconds:.1f} | {detail} |")
@@ -411,12 +433,19 @@ def format_summary(outcomes: list[Outcome]) -> str:
         lines += ["", "**Failing:** " + ", ".join(f"`{o.source}`" for o in failures)]
     else:
         lines += ["", "**Failing:** none"]
+    if blocked:
+        lines += ["", "**Blocked from runners** (the agency answers non-local runners "
+                      "with a rejection; not a code fault):"]
+        for o in blocked:
+            detail = (o.detail or o.note).replace("\n", " ")
+            lines.append(f"- `{o.source}`: {detail}")
     return "\n".join(lines) + "\n"
 
 
 def issue_body(outcomes: list[Outcome], run_url: str = "") -> str:
     failures = [o for o in outcomes if o.failing and not o.informational]
     informational = [o for o in outcomes if o.failing and o.informational]
+    blocked = [o for o in outcomes if o.status == BLOCKED]
     parts = [
         "The weekly live sweep asks every collector for the smallest slice of real data it can serve, "
         "so a broken data path gets its own row instead of hiding behind a green station-catalog harvest.",
@@ -433,8 +462,14 @@ def issue_body(outcomes: list[Outcome], run_url: str = "") -> str:
         parts.append(f"python .github/scripts/collector_health.py --source {failures[0].source} --no-issue")
         parts.append("```")
     if informational:
-        parts += ["", "Informational failures (a missing secret, or an agency that blocks non-local runners): "
+        parts += ["", "Informational failures (a large download, a slow or broken host, "
+                      "or a source whose terms ask for a low crawl rate): "
                   + ", ".join(f"`{o.source}`" for o in informational)]
+    if blocked:
+        parts += ["", "**Blocked from runners** (not a code fault -- the agency answers "
+                      "non-local runners with a rejection; the list lives in "
+                      "`.github/scripts/blocked_sources.py`): "
+                  + ", ".join(f"`{o.source}`" for o in blocked)]
     if run_url:
         parts += ["", f"Run: {run_url}"]
     parts += [

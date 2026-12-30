@@ -6,24 +6,89 @@ All notable changes to AquaScope are documented here.
      afterwards, and tests/test_docs_counts.py does not check this file. See #453. -->
 
 ## [Unreleased]
-- **Annual trends**: use calendar years for Sen's slope in change-point studies, area summaries and drought temperature trends so missing years do not shorten the time between observations.
-
-### Added
-- Calibrate GR5J/GR6J, including CemaNeige forcing, with model-specific transformed search ranges while retaining GR4J as the default (#311).
-- **Groundwater recharge tutorial**: add a reproducible notebook demonstrating GRACE water-storage anomalies, water-table fluctuation recharge estimation, aquifer hydraulics using the Theis model, and groundwater trends.
-- **A guide and an example for collector plugins** (#55): `docs/guides/publishing_a_plugin.md` explains how to publish a collector in its own pip package, and `examples/plugin-template/` is a working plugin for the SMHI discharge API (Sweden) to copy. `tests/test_example_plugin.py` keeps the example in line with the plugin contract.
 
 ### Fixed
-- Keep constant hydrological scoring domains undefined and reject invalid calibration objectives before returning fitted parameters.
-- **Groundwater CLI date parsing**: correctly read dated well-level CSV files for groundwater analyses, with regression tests covering the fix.
-- Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
-- **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.
+- **Annual trends**: use calendar years for Sen's slope in change-point studies, area summaries and drought temperature trends so missing years do not shorten the time between observations.
+- **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
+  deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).
+- **Net longwave radiation cites the daily equation**: `eto.net_longwave_radiation` now refers to ASCE-EWRI (2005) Eq. 18
+  for its 0.3-1.0 bound on `Rs/Rso`. Eq. 45, cited in 1.8.0, is the hourly form with the same limits, so no value changes.
 
-- Add daily GR6J rainfall-runoff simulation with an exponential store, signed exchange traces and an independent airGR reference (#311).
-- New `WaterQualityAnnualSummary` schema for sources that publish only yearly mean/min/max per station and parameter
-  (first user: Brazil ANA RNQA, #346). It is kept apart from `WaterQualitySample`, so the WHO screen and WQI code never
-  read an annual mean as a single reading.
-- **A regression test for the weekly harvest's two silent failures** (#449, after #603). `tests/test_ci/test_harvest_publish.py` reads `harvest.yml` and fails when a step before the publish loses `continue-on-error` (a timeout would again skip the publish, as on 2026-09-21), or when "Fail when a scheduled run published nothing" stops running on `always()`, stops being limited to scheduled runs with a token, stops treating a skipped publish as not published, or no longer exits 1.
+## [1.8.0] - 2026-12-29
+
+The observed year, and flood fits that keep every annual peak. A new annual bulletin ranks each Archive gauge's year
+against its own other years, flood-frequency fits now group by water year so no annual peak is dropped (return levels
+fitted from a daily record will change), forecasts are now scored against persistence and climatology baselines,
+`taiwan_moenv` runs on a clean install, and the project has a Code of Conduct.
+`year_start_month=1` restores calendar years for the flood fits.
+
+### Added
+- **Share of gauges beating persistence** (#896): the forecast scorecard's `summary.json` has `beats_persistence`, by model, variant and lead window, with the gauge counts behind each share.
+- **Forecast baselines** (#896): `persistence` and `climatology` in `aquascope.archive.verify`, and skill columns with their pair counts in the forecast scorecard. The daily scorecard computes skill against persistence; the climatology columns stay empty until gauge records are wired in.
+- **Code of Conduct**: `CODE_OF_CONDUCT.md` adopts the Contributor Covenant 2.1, with a contact address for reports, and `CONTRIBUTING.md` links to it.
+- **The observed year: an annual bulletin from gauges** (#895): `python -m aquascope.bulletin build --year YYYY` (`aquascope.bulletin_year`) ranks each Archive gauge's annual mean flow against its own other years (330 days a year, 10 years) in the same five HydroSOS classes, rolls it up per country and basin, and adds the year's highest-flow day and longest low-flow spell (consecutive days below the gauge's own 10th percentile). The bulletin sets its shares next to WMO's modelled 2025 statement (36 % below, 36 % normal, 21 % above, of basin area) and states which countries the gauges are in, so the shares are never read as global. It writes `bulletins/<YYYY>/` and lists it under `years` in `bulletins/index.json`; the months the Explorer reads are untouched. The bulletin workflow builds last year's edition on 6 January, or any year from a `year` dispatch input.
+
+### Fixed
+- **Net longwave radiation stays an outgoing flux under heavy cloud**: `eto.net_longwave_radiation` bounded `Rs/Rso` only from above, as FAO-56 Eq. 39 states, so below `Rs/Rso` = 0.26 the cloudiness factor `1.35 Rs/Rso - 0.35` went negative and `Rnl` became a net longwave gain. At `Rs` = 0 that left `Rn` = +2.07 MJ/m2/day and ET0 = 1.8 mm/day on a day with no incoming solar radiation. The ratio is now clamped to 0.3-1.0 (ASCE-EWRI 2005, Eq. 45), which leaves clear and partly cloudy days unchanged.
+- **Flood-frequency fits no longer drop annual peaks that share a calendar year**: `flood_analysis`, `fit_gev` and `fit_lp3` grouped their input by calendar year, but USGS and other agencies publish one peak per water year (October to September), so the smaller of two peaks in one calendar year was silently discarded. On the Potomac (USGS 01646500) that used 80 of 95 peaks. They now group by water year, drop a first or last water year that a daily record spans by less than 80 %, and warn when dated annual peaks still collide. **Return levels fitted from a daily record will change**; `year_start_month=1` restores calendar years. The Explorer's own flood fits keep calendar years. The Potomac docs page is corrected.
+- **`taiwan_moenv` no longer crashes on a clean install** (#886): removed the undeclared `urllib3` import and its dead `InsecureRequestWarning` filter from `CachedHTTPClient`; httpx never emits that warning. `tests/test_registry_core_install.py` builds every registered source with `urllib3` blocked.
+- **Cite 1.7.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.7.0's Zenodo DOI (10.5281/zenodo.25454086). The DOIs for v1.5.0 (10.5281/zenodo.24892372) and v1.6.0 (10.5281/zenodo.25156918) are recorded too, since their follow-ups were missed.
+
+## [1.7.0] - 2026-12-20
+
+Brazil water quality and measured gauge flow. A new ANA RNQA collector brings Brazil's annual water-quality summaries into
+AquaScope, and Flood It can now read a gauge's measured discharge from the Archive or its agency fallback. The CLI writes
+strict JSON when a value is missing, WQP accepts postal state codes, and Explorer map labels in Arabic and Hebrew now
+render correctly. No stable name was removed or renamed.
+
+### Added
+- **Brazil ANA RNQA water-quality collector** (#346): `BrazilANARNQACollector` (`brazil_ana_rnqa`) reads the public SNIRH
+  `Indicadores_Qualidade` FeatureServer, pages each layer, and unpivots the wide `MED_/MIN_/MAX_YYYY` columns into
+  `WaterQualityAnnualSummary` rows for DO, BOD, turbidity, total phosphorus, E. coli and IQA. No key is needed.
+- **Measured gauge flow reader for Flood It** (#868): the browser worker can read a gauge's discharge from the
+  AquaScope Archive first and its agency fallback second, returning a dated, attributed hydrograph and record peak
+  in m³/s for the existing flood-series path.
+
+### Fixed
+- **Example collector plugin** (#55): `examples/plugin-template/` now takes an optional HTTP client, raises `CollectorError` when SMHI fails, reads the `latest-day` JSON period through the same format table as the archive CSV, and says that `last_days` counts back from the latest observation. `tests/test_example_plugin.py` covers the JSON period and the failure path.
+- **WQP accepts a postal state code** (#754): `fetch_raw(state_code=...)` now normalises `"RI"`, `"44"` and `"US:44"` to the `US:NN` form the portal requires, and an unrecognised value raises a `ValueError` naming the accepted forms instead of being forwarded and answered with a bare HTTP 400.
+- **CLI `--output` writes strict JSON when a value is missing.** `NaN` and `Infinity` are not JSON numbers, yet a table with a gap, or a result whose statistic is undefined for the data, wrote those bare tokens, and the file then failed in strict parsers (`JSON.parse`, `json.loads` with `parse_constant`). Missing values become `null`, which is the same rule the rest of the project already holds itself to with `allow_nan=False`. CSV output is unchanged.
+- **Explorer map labels shape Arabic and Hebrew text correctly** (#884): MapLibre 5.6.0 has no built-in complex script shaping or bidi reordering. Any `text-field` label written in those scripts (which include Arabic and Hebrew) is rendered incorrectly. `map.js` now registers the `mapbox-gl-rtl-text` plugin once at import time, which renders the text correctly.
+
+## [1.6.0] - 2026-12-13
+
+Collector plugins and the GR model family. A collector published in its own pip package is now discovered through an
+entry-point group, with a guide and a working example to copy. GR5J and GR6J can be calibrated like GR4J, and a daily
+GR6J simulator is checked against an independent airGR reference. A groundwater recharge tutorial joins the notebooks,
+and the groundwater CLI now reads dated well-level files correctly. No stable name was removed or renamed.
+
+### Added
+- **Third-party collector plugins** (#55): a collector published in its own pip package is now discovered through the
+  `aquascope.collectors` entry-point group and added to `SOURCES`, so `build_collector()`, the CLI and the dashboard use
+  it like a built-in source. Built-in sources win a key clash, and a broken or invalid plugin is skipped with a warning.
+- **A guide and an example for collector plugins** (#55): `docs/guides/publishing_a_plugin.md` explains how to publish a
+  collector in its own pip package, and `examples/plugin-template/` is a working plugin for the SMHI discharge API
+  (Sweden) to copy. `tests/test_example_plugin.py` keeps the example in line with the plugin contract.
+- **GR5J and GR6J calibration** (#311): calibrate GR5J and GR6J, including CemaNeige forcing, with model-specific
+  transformed search ranges. GR4J stays the default.
+- **GR6J daily simulator** (#311): a daily GR6J rainfall-runoff model with an exponential store and signed exchange
+  traces, checked against an independent airGR reference.
+- **Groundwater recharge tutorial**: a reproducible notebook covering GRACE water-storage anomalies, water-table
+  fluctuation recharge estimation, aquifer hydraulics with the Theis model, and groundwater trends.
+- **`WaterQualityAnnualSummary` schema** (#346): for sources that publish only yearly mean, min and max per station and
+  parameter (first user: Brazil ANA RNQA). It is kept apart from `WaterQualitySample`, so the WHO screen and WQI code
+  never read an annual mean as a single reading.
+- **A regression test for the weekly harvest's two silent failures** (#449, after #603):
+  `tests/test_ci/test_harvest_publish.py` reads `harvest.yml` and fails when a step before the publish loses
+  `continue-on-error` (a timeout would again skip the publish, as on 2026-09-21), or when "Fail when a scheduled run
+  published nothing" stops running on `always()`, stops being limited to scheduled runs with a token, stops treating a
+  skipped publish as not published, or no longer exits 1.
+
+### Fixed
+- **Groundwater CLI date parsing**: dated well-level CSV files are now read correctly for groundwater analyses, with
+  regression tests covering the fix.
+- **Hydrological scoring domains**: constant scoring domains stay undefined, and invalid calibration objectives are
+  rejected before fitted parameters are returned.
 
 ## [1.5.0] - 2026-12-06
 

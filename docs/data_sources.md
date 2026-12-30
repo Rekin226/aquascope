@@ -1,6 +1,6 @@
 # Data Sources
 
-AquaScope ships **38 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
+AquaScope ships **39 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
 
 Most sources emit point observations and share the unified `water_data` schema (`WaterQualitySample`, `WaterLevelReading`, `ReservoirStatus`). Three aggregate/gridded sources use purpose-built record types that match their data shape: **FAO AQUASTAT** returns country-level `AquastatRecord`, **UN SDG 6** returns `SDG6Indicator`, and **FAO WaPOR** returns gridded `WaPORObservation`.
 
@@ -79,6 +79,7 @@ To request a new source, open an [issue](https://github.com/Rekin226/aquascope/i
 | [CAMELS-CL](https://www.cr2.cl/camels-cl/) | `camels_cl` | Chile | Daily observed streamflow, catchment attributes | ZIP / CSV | ✅ |
 | [CAMELS-BR](https://doi.org/10.5281/zenodo.3709337) | `camels_br` | Brazil | Daily observed streamflow, catchment attributes | ZIP / CSV | ✅ |
 | [ANA Hidroweb](https://www.snirh.gov.br/hidroweb/) | `brazil_ana` | Brazil | Telemetric streamflow, stage, rainfall | REST | ✅ |
+| [ANA RNQA water quality](https://qualidadedaagua.ana.gov.br/) | `brazil_ana_rnqa` | Brazil | Annual mean/min/max of DO, BOD, turbidity, total phosphorus, E. coli, IQA | REST | ✅ |
 | [Ireland OPW](https://waterlevel.ie) | `ireland_opw` | Ireland | River / lake water level (15-min resolution) | GeoJSON / CSV | ✅ |
 | [Environment Agency (England)](https://environment.data.gov.uk) | `uk_ea` | England (UK) | River and groundwater levels, river flow, rainfall data | REST | ✅ |
 | [BOM Water Data Online](http://www.bom.gov.au/waterdata/) | `bom` | Australia | Streamflow, water level, storage, groundwater level | KISTERS WISKI (KiWIS) | ✅ |
@@ -395,3 +396,19 @@ From the CLI:
 aquascope collect --source brazil_ana --station-ids 15400000
 ```
 
+## ANA RNQA water quality (Brazil)
+
+- **Source type:** `brazil_ana_rnqa`
+- **Coverage:** Brazil — annual mean, minimum and maximum of dissolved oxygen, BOD, turbidity, total phosphorus, *E. coli* and the IQA index at the national water-quality network's stations, 1978–2021 (*E. coli* to 2020)
+- **Collector:** `aquascope.collectors.brazil_ana_rnqa.BrazilANARNQACollector`
+- **Auth:** None. The data is served by the public SNIRH ArcGIS FeatureServer `SPR/Indicadores_Qualidade_v31072023`, which backs https://qualidadedaagua.ana.gov.br/. The endpoint is undocumented and ANA has not confirmed it is supported or stable.
+- **Output:** `WaterQualityAnnualSummary`, one row per station, parameter and year. These are yearly aggregates, not individual samples, so they are deliberately not `WaterQualitySample`, and the WHO screen and WQI indices do not read them. Sample-level RNQA results are only available through the credentialed HidroWebService.
+- **Notes:** layers are paged with `resultOffset`, 100 rows at a time with a 120 s read timeout, because a full 1000-row page of these wide rows can time out; a full pull of one layer takes several minutes (dissolved oxygen: about 41,500 records for 4,770 stations in roughly 7 minutes). Station codes such as `88027000 ou GER69` keep the first code as `station_id` and the rest in `alt_ids`. IQA has no unit. Values are passed through as ANA publishes them, with no quality filtering: in the DO layer, 44 of about 41,500 records exceed 20 mg/L (up to 144.2), which looks like entry errors at a few dozen stations (mostly 2018–2021), so screen the statistics before relying on extremes.
+
+**Usage:**
+```python
+from aquascope.collectors import BrazilANARNQACollector
+
+collector = BrazilANARNQACollector()
+summaries = collector.collect(parameters=["DO", "IQA"], station_ids=["88045000"])
+```

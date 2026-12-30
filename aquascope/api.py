@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-def _as_annual_maxima(discharge: np.ndarray | pd.Series) -> pd.Series:
+def _as_annual_maxima(discharge: np.ndarray | pd.Series, year_start_month: int = 10) -> pd.Series:
     """Reduce a discharge series to annual maxima, if it is dated.
 
     Mirrors what :func:`~aquascope.hydrology.flood_frequency.fit_gev` does
@@ -49,7 +49,7 @@ def _as_annual_maxima(discharge: np.ndarray | pd.Series) -> pd.Series:
 
     series = discharge if isinstance(discharge, pd.Series) else pd.Series(discharge)
     if isinstance(series.index, pd.DatetimeIndex):
-        return _extract_annual_max(series)
+        return _extract_annual_max(series, year_start_month=year_start_month)
     return series
 
 
@@ -68,6 +68,7 @@ def flood_analysis(
     return_periods: list[int] | None = None,
     ci_level: float = 0.90,
     regional_skew: float | None = None,
+    year_start_month: int = 10,
     **kwargs,
 ) -> FloodFreqResult:
     """Fit a flood-frequency distribution and estimate return-period quantiles.
@@ -75,8 +76,9 @@ def flood_analysis(
     Parameters
     ----------
     discharge:
-        Daily (or sub-daily) discharge time-series with a
-        :class:`~pandas.DatetimeIndex`.
+        Daily (or sub-daily) discharge time-series, or dated annual
+        peaks, with a :class:`~pandas.DatetimeIndex`. Every method except
+        ``"gpd"`` reduces it to one maximum per water year.
     method:
         Distribution to fit.  One of ``"gev"``, ``"lp3"``, ``"gumbel"``,
         ``"gev_lmoments"``, or ``"gpd"``.
@@ -87,6 +89,10 @@ def flood_analysis(
         Confidence level for bootstrap confidence intervals (GEV only).
     regional_skew:
         Optional regional skew coefficient (LP3 only).
+    year_start_month:
+        First month of the year used to pick annual maxima. 10 (default) is
+        the US water year, October to September, which is how USGS compiles
+        annual peaks; 1 is the calendar year. Ignored by ``"gpd"``.
     **kwargs:
         Forwarded to the underlying fitting function.
 
@@ -117,9 +123,10 @@ def flood_analysis(
         return_periods = [2, 5, 10, 25, 50, 100]
 
     if method == "gev":
-        return fit_gev(discharge, return_periods=return_periods, ci_level=ci_level, **kwargs)
+        return fit_gev(discharge, return_periods=return_periods, ci_level=ci_level,
+                       year_start_month=year_start_month, **kwargs)
     if method == "lp3":
-        lp3_kwargs: dict = {"return_periods": return_periods, **kwargs}
+        lp3_kwargs: dict = {"return_periods": return_periods, "year_start_month": year_start_month, **kwargs}
         if regional_skew is not None:
             lp3_kwargs["regional_skew"] = regional_skew
         return fit_lp3(discharge, **lp3_kwargs)
@@ -132,7 +139,7 @@ def flood_analysis(
         # described the distribution of *daily* flows rather than of annual
         # floods. `fit_gev` and `fit_lp3` already resample internally; these two
         # do not, so it happens here.
-        annual_maxima = _as_annual_maxima(discharge)
+        annual_maxima = _as_annual_maxima(discharge, year_start_month)
         if method == "gumbel":
             return fit_gumbel(annual_maxima, return_periods=return_periods, **kwargs)
         return fit_gev_lmoments(annual_maxima, return_periods=return_periods, **kwargs)

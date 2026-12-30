@@ -8,6 +8,7 @@ import struct
 import zlib
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from aquascope import floodsim as fs
@@ -334,6 +335,57 @@ def test_prepare_grid_feeds_every_river_and_opens_the_outlet():
     s1 = next(s for s in h["sources"] if s["river_id"] == 1)
     assert len(s1["flow"]) == 5 and s1["flow"][2] == pytest.approx(fs.flow_for(_curve(52.0), 10), rel=1e-3)
     assert h["hours"] == 4.0 and h["label"] == "a test hydrograph"
+
+
+def test_gauge_flow_reader_returns_a_flood_it_hydrograph(monkeypatch):
+    """A recorded daily series keeps its dates, station, units and archive provenance on the worker boundary."""
+    recorded = pd.Series(
+        [12.5, np.nan, 31.25, -1.0, 18.0],
+        index=pd.to_datetime(["2024-02-01", "2024-02-02", "2024-02-03", "2024-02-04", "2024-02-05"]),
+    )
+    calls = []
+
+    def fetch(source, station_id, **kwargs):
+        calls.append((source, station_id, kwargs))
+        return {
+            "series": recorded,
+            "variable": "discharge",
+            "unit": "m3/s",
+            "note": "From the AquaScope archive (daily discharge).",
+        }
+
+    monkeypatch.setattr("aquascope.explore.fetch_series", fetch)
+    out = fs.gauge_flow_series(
+        "usgs", "USGS-01234567", name="River at Town", start="2024-02-01", end="2024-02-05",
+        period_start="1980-10-01",
+    )
+
+    assert calls == [("usgs", "USGS-01234567", {
+        "years": None, "prefer_archive": True, "variable": "discharge", "period_start": "1980-10-01",
+    })]
+    assert out["t_s"] == [0.0, 2 * 86400.0, 4 * 86400.0]
+    assert out["q"] == [12.5, 31.25, 18.0]
+    assert out["peak_cms"] == 31.25 and out["peak_at"] == "2024-02-03T00:00:00"
+    assert out["start"] == "2024-02-01T00:00:00" and out["end"] == "2024-02-05T00:00:00"
+    assert out["station"] == {"source": "usgs", "station_id": "USGS-01234567", "name": "River at Town"}
+    assert out["unit"] == "m3/s" and "River at Town" in out["label"] and "m³/s" in out["label"]
+    assert out["note"].startswith("From the AquaScope archive")
+
+
+def test_gauge_flow_reader_requires_a_usable_cms_record(monkeypatch):
+    one = pd.Series([100.0], index=pd.to_datetime(["2024-02-01"]))
+
+    monkeypatch.setattr("aquascope.explore.fetch_series", lambda *args, **kwargs: {
+        "series": one, "variable": "discharge", "unit": "ft3/s", "note": "agency",
+    })
+    with pytest.raises(ValueError, match="not m3/s"):
+        fs.gauge_flow_series("usgs", "one")
+
+    monkeypatch.setattr("aquascope.explore.fetch_series", lambda *args, **kwargs: {
+        "series": one, "variable": "discharge", "unit": "m3/s", "note": "agency",
+    })
+    with pytest.raises(LookupError, match="fewer than two"):
+        fs.gauge_flow_series("usgs", "one")
 
 
 def test_a_run_on_the_valley_reaches_steady_state_and_writes_its_files(tmp_path):

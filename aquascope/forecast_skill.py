@@ -111,6 +111,16 @@ def track_line(row: dict[str, Any], *, min_pairs: int = MIN_PAIRS) -> str:
     return f"{_label(row)}: within a factor of {_one(factor)} ({n} pair{'' if n == 1 else 's'}{span})."
 
 
+def persistence_note(row: dict[str, Any], *, min_pairs: int = MIN_PAIRS) -> str:
+    """'At 1 to 3 days ahead, today's flow did as well as or better than the forecast here.' when the row's skill
+    against persistence is zero or negative over at least ``min_pairs`` pairs; '' otherwise."""
+    skill = _num(row.get("skill_vs_persistence"))
+    if skill is None or skill > 0 or (_num(row.get("n_skill_persistence")) or 0) < min_pairs:
+        return ""
+    when = _leads(row.get("lead_min"), row.get("lead_max"))
+    return f"At {when}, today's flow did as well as or better than the forecast here."
+
+
 def _in_window(row: dict[str, Any], leads: tuple[int, int]) -> bool:
     return _num(row.get("lead_min")) == leads[0] and _num(row.get("lead_max")) == leads[1]
 
@@ -141,7 +151,8 @@ def track_lines(rows: list[dict[str, Any]], *, variant: str = "corrected", leads
     days = int(_num(chosen[0].get("window_days")) or TRACK_DAYS)
     return {"head": track_head(days, leads),
             "lines": [{"model": r.get("model"), "variant": r.get("variant"),
-                       "text": track_line(r, min_pairs=min_pairs),
+                       "text": " ".join(filter(None, [track_line(r, min_pairs=min_pairs),
+                                                      persistence_note(r, min_pairs=min_pairs)])),
                        "trust": str(r.get("trust") or UNKNOWN) if r.get("enough_pairs") else UNKNOWN}
                       for r in chosen]}
 
@@ -270,6 +281,8 @@ def forecast_skill(station_id: str | None = None, *, source: str | None = None, 
     ``rows`` (pair count, dates, factor, median log10 error, CRPS, exceedance counts, trust), the models
     ranked by verified skill at 1 to 3 days (:func:`rank_models`), the matching every-gauge rows from
     ``verify/forecast_skill.parquet`` under ``network`` for context, and the trust bands. ``gauges`` and
+    ``persistence`` holds a sentence for each row where today's flow, held unchanged, did as well as the forecast
+    or better; an empty list can also mean there were too few pairs to say. ``gauges`` and
     ``network`` take the tables directly (tests, or a caller that has read them).
     """
     window = _lead_window(lead_days)
@@ -316,6 +329,7 @@ def forecast_skill(station_id: str | None = None, *, source: str | None = None, 
             and (window is None or _in_window(r, window))]
     ranking = rank_models([r for r in every if model is None or r.get("model") == model])
     out = {**base, "gauge": gauge, "rows": rows, "ranking": ranking, "sentence": ranking["sentence"]}
+    out["persistence"] = [f"{_label(r)}: {note}" for r in rows if (note := persistence_note(r))]
     net = _frame(TABLE_URL, "forecast_skill.parquet") if network is None else network
     if net is not None and len(net):
         n = net[net["month"] == ALL_MONTHS]

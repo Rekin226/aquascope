@@ -8,6 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- Retain observation quality flags in Study records and compare the reported flood fit with an explicit exclude-suspect-days alternative on the Study Desk (#786).
 - **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.
 
 ### Fixed

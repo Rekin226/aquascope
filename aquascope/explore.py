@@ -256,8 +256,10 @@ def _records_to_series(records: list, prefer: str | None = None) -> tuple[pd.Ser
     if not records:
         return None, "", ""
     rows: list[tuple[datetime, float]] = []
+    flags: list[tuple[Any, Any]] = []
     variable, unit = "", ""
     for r in records:
+        before = len(rows)
         name = type(r).__name__
         if name == "StreamflowReading":
             variable, unit = "discharge", getattr(r, "unit", "m3/s")
@@ -284,6 +286,8 @@ def _records_to_series(records: list, prefer: str | None = None) -> tuple[pd.Ser
                 continue
             variable, unit = var, getattr(r, "unit", "")
             rows.append((r.sample_datetime, float(r.value)))
+        if len(rows) > before:
+            flags.append((getattr(r, "quality", "unknown"), getattr(r, "quality_raw", None)))
     if not rows:
         return None, "", ""
     s = pd.Series({t: v for t, v in rows}).sort_index()
@@ -293,6 +297,9 @@ def _records_to_series(records: list, prefer: str | None = None) -> tuple[pd.Ser
     if variable == "water_level" and str(unit).lower() in ("ft", "feet", "foot"):
         s = s * 0.3048
         unit = "m"
+    from aquascope.robustness import retain_quality
+
+    retain_quality(s, [t for t, _ in rows], [q for q, _ in flags], [raw for _, raw in flags])
     return s, variable, unit
 
 
@@ -648,7 +655,14 @@ def fetch_series(
             s, var, unit = _records_to_series(recs)
             if s is not None:
                 # One value per local day, stamped 00:30 local time; index it by the day.
+                from aquascope.robustness import retain_quality, retained_quality
+
+                columns = retained_quality(s)
+                flagged = pd.DataFrame({"value": s, **columns}, index=s.index).dropna(subset=["value"])
+                last = flagged.groupby(flagged.index.normalize()).tail(1)
                 s = s.groupby(s.index.normalize()).last()
+                if columns:
+                    retain_quality(s, last.index.normalize(), last["quality"], last["quality_raw"])
                 if want == "groundwater_level":
                     var = "groundwater_level"  # WaterLevelReading, but the series is a bore
                 break

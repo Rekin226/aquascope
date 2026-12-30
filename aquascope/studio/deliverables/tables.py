@@ -127,7 +127,12 @@ def _series(payload: dict[str, Any]) -> Table | None:
     if isinstance(observed, dict):
         dates, values = observed.get("t"), observed.get("v")
         if isinstance(dates, list) and isinstance(values, list) and len(dates) == len(values):
-            return ["datetime", "value"], [[t, v] for t, v in zip(dates, values)]
+            extra = [key for key in ("quality", "quality_raw") if key in observed]
+            if any(not isinstance(observed[key], list) or len(observed[key]) != len(dates) for key in extra):
+                raise ValueError("The retained quality flags and observations do not match.")
+            return ["datetime", "value", *extra], [
+                [t, v, *[observed[key][i] for key in extra]] for i, (t, v) in enumerate(zip(dates, values))
+            ]
         raise ValueError("The retained observation timestamps and values do not match.")
     if payload.get("series_downsampled"):
         raise ValueError("The plotting series is downsampled; full observations are required for a record table.")

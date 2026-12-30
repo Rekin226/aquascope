@@ -95,6 +95,12 @@ model's error was 50% larger.
 The `climatology` columns are named the same way. A score is empty, not zero, with fewer than `--min-pairs` pairs
 or when the baseline's error is zero.
 
+Both baselines also have rows of their own (`model` is `persistence` or `climatology`, `variant` is `raw`) in
+`forecast_skill.parquet` and `forecast_skill_gauges.parquet`. A baseline is scored once for each gauge, issue date,
+valid date and lead day that any model was scored on, so its pairs are not exactly any one model's: compare a model
+with a baseline through the skill columns. Baselines are not ranked, and are not listed in `summary.json`'s
+headline.
+
 `summary.json` also has `beats_persistence`: for each model, variant and lead window, the gauges with a
 `skill_vs_persistence` (`n_gauges`), those above zero (`n_beat`) and their `share`.
 

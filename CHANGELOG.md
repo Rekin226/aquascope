@@ -8,8 +8,31 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Fixed
-- **Cite 1.7.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.7.0's Zenodo DOI (10.5281/zenodo.25454086). The DOIs for v1.5.0 (10.5281/zenodo.24892372) and v1.6.0 (10.5281/zenodo.25156918) are recorded too, since their follow-ups were missed.
 - Keep recent 30/90-day flow summaries within their calendar windows and require 80% observed daily coverage.
+- **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
+  deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).
+- **Net longwave radiation cites the daily equation**: `eto.net_longwave_radiation` now refers to ASCE-EWRI (2005) Eq. 18
+  for its 0.3-1.0 bound on `Rs/Rso`. Eq. 45, cited in 1.8.0, is the hourly form with the same limits, so no value changes.
+
+## [1.8.0] - 2026-12-29
+
+The observed year, and flood fits that keep every annual peak. A new annual bulletin ranks each Archive gauge's year
+against its own other years, flood-frequency fits now group by water year so no annual peak is dropped (return levels
+fitted from a daily record will change), forecasts are now scored against persistence and climatology baselines,
+`taiwan_moenv` runs on a clean install, and the project has a Code of Conduct.
+`year_start_month=1` restores calendar years for the flood fits.
+
+### Added
+- **Share of gauges beating persistence** (#896): the forecast scorecard's `summary.json` has `beats_persistence`, by model, variant and lead window, with the gauge counts behind each share.
+- **Forecast baselines** (#896): `persistence` and `climatology` in `aquascope.archive.verify`, and skill columns with their pair counts in the forecast scorecard. The daily scorecard computes skill against persistence; the climatology columns stay empty until gauge records are wired in.
+- **Code of Conduct**: `CODE_OF_CONDUCT.md` adopts the Contributor Covenant 2.1, with a contact address for reports, and `CONTRIBUTING.md` links to it.
+- **The observed year: an annual bulletin from gauges** (#895): `python -m aquascope.bulletin build --year YYYY` (`aquascope.bulletin_year`) ranks each Archive gauge's annual mean flow against its own other years (330 days a year, 10 years) in the same five HydroSOS classes, rolls it up per country and basin, and adds the year's highest-flow day and longest low-flow spell (consecutive days below the gauge's own 10th percentile). The bulletin sets its shares next to WMO's modelled 2025 statement (36 % below, 36 % normal, 21 % above, of basin area) and states which countries the gauges are in, so the shares are never read as global. It writes `bulletins/<YYYY>/` and lists it under `years` in `bulletins/index.json`; the months the Explorer reads are untouched. The bulletin workflow builds last year's edition on 6 January, or any year from a `year` dispatch input.
+
+### Fixed
+- **Net longwave radiation stays an outgoing flux under heavy cloud**: `eto.net_longwave_radiation` bounded `Rs/Rso` only from above, as FAO-56 Eq. 39 states, so below `Rs/Rso` = 0.26 the cloudiness factor `1.35 Rs/Rso - 0.35` went negative and `Rnl` became a net longwave gain. At `Rs` = 0 that left `Rn` = +2.07 MJ/m2/day and ET0 = 1.8 mm/day on a day with no incoming solar radiation. The ratio is now clamped to 0.3-1.0 (ASCE-EWRI 2005, Eq. 45), which leaves clear and partly cloudy days unchanged.
+- **Flood-frequency fits no longer drop annual peaks that share a calendar year**: `flood_analysis`, `fit_gev` and `fit_lp3` grouped their input by calendar year, but USGS and other agencies publish one peak per water year (October to September), so the smaller of two peaks in one calendar year was silently discarded. On the Potomac (USGS 01646500) that used 80 of 95 peaks. They now group by water year, drop a first or last water year that a daily record spans by less than 80 %, and warn when dated annual peaks still collide. **Return levels fitted from a daily record will change**; `year_start_month=1` restores calendar years. The Explorer's own flood fits keep calendar years. The Potomac docs page is corrected.
+- **`taiwan_moenv` no longer crashes on a clean install** (#886): removed the undeclared `urllib3` import and its dead `InsecureRequestWarning` filter from `CachedHTTPClient`; httpx never emits that warning. `tests/test_registry_core_install.py` builds every registered source with `urllib3` blocked.
+- **Cite 1.7.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio deliverables now name v1.7.0's Zenodo DOI (10.5281/zenodo.25454086). The DOIs for v1.5.0 (10.5281/zenodo.24892372) and v1.6.0 (10.5281/zenodo.25156918) are recorded too, since their follow-ups were missed.
 
 ## [1.7.0] - 2026-12-20
 

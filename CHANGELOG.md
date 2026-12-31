@@ -8,11 +8,14 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- **Baseline rows** (#896): `persistence` and `climatology` have rows of their own in `forecast_skill.parquet` and `forecast_skill_gauges.parquet`. They are not ranked as forecasts.
 - **Climatology skill in the daily scorecard** (#896): gauge records are read within the time budget, and `climatology()` is much faster.
 - **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.
 - **Listed in the MCP Registry** (#912): `server.json` describes `aquascope mcp` as `io.github.Rekin226/aquascope`
   (PyPI, stdio, run with `uvx` and the `mcp` extra), the README carries the registry's ownership line, and the release
   workflow publishes the entry once the version is on PyPI. A test keeps `server.json` in step with the package version.
+- **Ghana source survey** (#446, #922) records how three national agencies share observations and how to read the midnight boundary in GMet’s hourly precipitation feed.
+- **Botswana and Okavango/Chobe source survey** (#446): documents source access, reuse constraints, and gaps without registering unverified collectors.
 - **Blocked-collector classification** (#897, steps 1-2): a blocked-sources list and a BLOCKED outcome in the collector sweep.
 
 ### Fixed

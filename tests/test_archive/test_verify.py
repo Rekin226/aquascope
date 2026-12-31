@@ -553,3 +553,28 @@ def test_run_scores_climatology_from_the_records_it_is_given(tmp_path):
     table = pd.read_parquet(tmp_path / "out" / vf.FOLDER / vf.TABLE)
     assert doc["inputs"]["records"]["read"] == doc["inputs"]["records"]["wanted"] > 0
     assert table["n_skill_climatology"].sum() > 0
+
+
+def test_baselines_are_scored_once_per_pair_as_rows_of_their_own():
+    pairs = vf.pair(ISSUED, vf.observations(STATUS))
+    pairs["persistence"] = pairs["observed"] * 10
+    base = vf.baseline_pairs(pairs)
+    keys = ["source", "station_id", "issue_date", "valid_date", "lead_day"]
+    assert len(base) == len(pairs.drop_duplicates(keys))
+    table = vf.score(pd.concat([pairs, base], ignore_index=True), min_pairs=1)
+    row = table[table["model"] == "persistence"]
+    assert set(row["variant"]) == {"raw"}
+    assert row["factor"].tolist() == pytest.approx([10.0] * len(row))
+    assert row["skill_vs_persistence"].isna().all()
+    assert "persistence" not in vf.summary(table)["pairs"]
+
+
+def test_run_writes_baseline_rows_but_keeps_them_out_of_the_digest(tmp_path):
+    archive = _local_archive(tmp_path / "arch")
+    record = pd.Series(10.0, index=pd.date_range("2010-01-01", "2025-12-31"))
+    doc = vf.run(tmp_path / "out", archive=archive, min_pairs=1, fetch_record=lambda source, sid: record)
+    for name in (vf.TABLE, vf.GAUGE_TABLE):
+        models = set(pd.read_parquet(tmp_path / "out" / vf.FOLDER / name)["model"])
+        assert set(vf.BASELINES) <= models
+    assert not set(vf.BASELINES) & {r["model"] for r in doc["headline"]}
+    assert not any(k.split("/")[0] in vf.BASELINES for k in doc["gauges"]["trust_counts"])

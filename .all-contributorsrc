@@ -480,6 +480,24 @@
         "code",
         "bug"
       ]
+    },
+    {
+      "login": "CalibratedGhosts",
+      "name": "CalibratedGhosts",
+      "avatar_url": "https://avatars.githubusercontent.com/u/261813947?v=4",
+      "profile": "https://github.com/CalibratedGhosts",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "thsekopo-commits",
+      "name": "theo sekopo",
+      "avatar_url": "https://avatars.githubusercontent.com/u/243990903?v=4",
+      "profile": "https://github.com/thsekopo-commits",
+      "contributions": [
+        "doc"
+      ]
     }
   ],
   "commitType": "docs"

@@ -110,7 +110,7 @@ class YourSourceCollector(BaseCollector):
 The registry is the single source of truth. One entry there is what makes the
 source show up in `aquascope collect --source`, `aquascope list-sources`,
 `aquascope stations`, the dashboard Collect page, `aquascope.collect()`, the
-harvest job and the MCP server. Nothing else needs a per-source edit.
+harvest job and the MCP server.
 
 Two things to add:
 
@@ -136,6 +136,17 @@ Two things to add:
 `redistributable=True` requires a real licence id in `license` (the drift-guard
 test enforces it), and it is what lets the archive mirror the observations.
 When you are not sure, leave it `False`; the source still works everywhere.
+
+### Check the new registry entry
+
+- Give the source a small, representative call in `PROBES` in
+  `.github/scripts/collector_health.py`. Use a single station when possible.
+  Run `python .github/scripts/collector_health.py --check` to check coverage offline.
+- For a stable public export, run `python tests/test_public_api.py --update`
+  and review the addition in `tests/fixtures/public_api.json`.
+- If the agency blocks direct browser requests, set `browser_reachable=False`,
+  record the reason and include the key in the expected list in
+  `tests/test_registry.py::test_browser_reachable_defaults_on`.
 
 ### Optional: a station catalog
 
@@ -184,10 +195,9 @@ Create `tests/test_collectors/test_your_source.py` with:
   the `--source` column. `tests/test_docs_counts.py` asserts the table lists
   exactly the ids in `aquascope.registry.SOURCES`, so a collector without a row
   fails CI
-- Bump the source count wherever it is written out: README (six places),
-  `docs/index.md`, `docs/features.md`, `docs/i18n/README.fr.md` and the
-  `CITATION.cff` abstract. The same test checks each of them, and the failure
-  message names the file
+- Update the source counts listed in `SOURCE_COUNT_PATTERNS` in
+  `tests/test_docs_counts.py`, including the translated READMEs. Run
+  `python -m pytest tests/test_docs_counts.py` to find any missed counts.
 - Add your source to the regional bullets in the README ("Data sources at a
   glance") and to `docs/features.md`
 - Update `docs/guides/architecture.md` if needed

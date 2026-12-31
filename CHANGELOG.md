@@ -14,6 +14,7 @@ All notable changes to AquaScope are documented here.
 - **Listed in the MCP Registry** (#912): `server.json` describes `aquascope mcp` as `io.github.Rekin226/aquascope`
   (PyPI, stdio, run with `uvx` and the `mcp` extra), the README carries the registry's ownership line, and the release
   workflow publishes the entry once the version is on PyPI. A test keeps `server.json` in step with the package version.
+- **Ghana source survey** (#446, #922) records how three national agencies share observations and how to read the midnight boundary in GMet’s hourly precipitation feed.
 
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio

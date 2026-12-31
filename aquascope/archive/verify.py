@@ -61,6 +61,7 @@ __all__ = [
     "TRACK_LEADS",
     "TRUST_BANDS",
     "beats_persistence",
+    "baseline_pairs",
     "by_gauge",
     "climatology",
     "crps_from_quantiles",
@@ -299,6 +300,31 @@ def read_records(keys: list[tuple[str, str]], fetch: Callable[[str, str], pd.Ser
     ``deadline`` (``time.monotonic()``), is left out."""
     got, _ = _fetch_within(lambda key: fetch(*key), keys, workers=workers, deadline=deadline)
     return {key: series for key, series in zip(keys, got) if series is not None}
+
+
+def baseline_pairs(pairs: pd.DataFrame) -> pd.DataFrame:
+    """The baselines as pairs of their own (``model`` = ``persistence`` / ``climatology``), so they are scored and
+    grouped like a forecast. ``pairs`` carries each baseline's value in a column of its name.
+
+    One pair per gauge, issue date, valid date and lead day that any model was scored on. Raw only, and with no
+    skill columns of their own.
+    """
+    if pairs is None or pairs.empty:
+        return pd.DataFrame()
+    keys = ["source", "station_id", "issue_date", "valid_date", "lead_day"]
+    # Only where a forecast could be scored: a baseline never stands alone.
+    value = pd.to_numeric(pairs[POINT], errors="coerce").to_numpy(float, na_value=np.nan)
+    usable = pairs[_positive_finite(value)]
+    once = usable.sort_values([*keys, "model"], kind="stable").drop_duplicates(keys)
+    parts = []
+    for name in BASELINES:
+        if name not in once:
+            continue
+        part = once[once[name].notna()].drop(columns=[c for c in once if c.endswith("_c") or c in BASELINES])
+        values = once.loc[part.index, name]
+        part = part.assign(model=name, **{c: values for c in (POINT, *(q for _, q in QUANTILES))})
+        parts.append(part)
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
 
 def _skill(model_error: float, baseline_error: float, n: int, min_pairs: int) -> float | None:
@@ -545,7 +571,8 @@ def summary(table: pd.DataFrame, *, min_pairs: int = MIN_PAIRS, inputs: dict[str
     }
     if table is None or table.empty:
         return doc
-    pooled = table[table["month"] == ALL_MONTHS]
+    # The digest is about the forecasts: the baselines' own rows stay in the tables.
+    pooled = table[(table["month"] == ALL_MONTHS) & ~table["model"].isin(BASELINES)]
     for model in sorted(pooled["model"].unique()):
         doc["pairs"][model] = {}
         doc["by_lead"][model] = {}
@@ -727,18 +754,20 @@ def run(out: str | Path, *, archive: str | Path | None = None, repo_id: str = DE
             records = read_records(keys, fetch_record, deadline=deadline)
             meta["records"] = {"wanted": len(keys), "read": len(records)}
             pairs["climatology"] = climatology(pairs, records)[POINT]
-    table = score(pairs, min_pairs=min_pairs)
+    scored = pd.concat([pairs, baseline_pairs(pairs)], ignore_index=True) if len(pairs) else pairs
+    table = score(scored, min_pairs=min_pairs)
     # Positions: the job's own reaches file first, then the archive; skipped once the time budget is spent.
     local = Path(overlay) if overlay and (Path(overlay) / "forecasts" / "reaches.parquet").exists() else None
     late = budget_s is not None and time.monotonic() - started > budget_s
     positions = None if (late and local is None) else read_positions(local or archive, repo_id=repo_id)
-    gauges = by_gauge(pairs, min_pairs=min_pairs, positions=positions)
+    gauges = by_gauge(scored, min_pairs=min_pairs, positions=positions)
     folder = Path(out) / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     table.to_parquet(folder / TABLE, index=False, compression="zstd")
     gauges.to_parquet(folder / GAUGE_TABLE, index=False, compression="zstd")
     doc = summary(table, min_pairs=min_pairs, inputs={**meta, "pairs": int(len(pairs))})
-    card = gauges[(gauges["lead_min"] == TRACK_LEADS[0]) & (gauges["lead_max"] == TRACK_LEADS[1])]
+    card = gauges[(gauges["lead_min"] == TRACK_LEADS[0]) & (gauges["lead_max"] == TRACK_LEADS[1])
+                  & ~gauges["model"].isin(BASELINES)]
     doc["beats_persistence"] = beats_persistence(gauges)
     doc["gauges"] = {
         "file": f"{FOLDER}/{GAUGE_TABLE}", "window_days": TRACK_DAYS, "leads": list(TRACK_LEADS),

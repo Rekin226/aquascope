@@ -24,6 +24,7 @@ from typing import Any
 
 from aquascope.archive.verify import (
     ALL_MONTHS,
+    BASELINES,
     DEFAULT_REPO,
     FOLDER,
     GAUGE_TABLE,
@@ -164,7 +165,8 @@ def rank_models(rows: list[dict[str, Any]], *, leads: tuple[int, int] = TRACK_LE
     """The models at one gauge ranked by verified skill: every model and variant with enough pairs in the
     ``leads`` window, smallest factor first. Returns ``{"ranked": [...], "not_enough": [...], "sentence",
     "window_days", "leads"}``; ``ranked`` is empty (and the sentence says so) where no model has enough pairs."""
-    window = [r for r in rows or [] if _in_window(r, leads)]
+    # The baselines are a yardstick, not forecasts to lean on: they are never ranked.
+    window = [r for r in rows or [] if _in_window(r, leads) and r.get("model") not in BASELINES]
     ok = sorted((r for r in window if r.get("enough_pairs") and _num(r.get("factor")) is not None),
                 key=lambda r: (float(r["factor"]), MODEL_ORDER.index(r["model"]) if r.get("model") in MODEL_ORDER
                                else 9, r.get("variant") != "corrected"))

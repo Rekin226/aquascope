@@ -556,6 +556,21 @@ SOURCES: dict[str, SourceMeta] = {
         license="unknown", redistributable=False,
         attribution="India-WRIS, Ministry of Jal Shakti, Government of India",
     ),
+    # NEA dataset and API terms checked 2026-12-31 (#927).
+    "singapore_nea": _s(
+        key="singapore_nea", label="Singapore NEA rainfall", region="Singapore",
+        description="Five-minute rain-gauge totals from data.gov.sg",
+        agency="National Environment Agency", country="SGP",
+        homepage="https://data.gov.sg/datasets/d_6580738cdd7db79374ed3152159fbd69/view",
+        variables=("precipitation",), supports_bbox=True, supports_station_lookup=True,
+        output_model="ClimateReading",
+        license="Singapore Open Data Licence version 1.0", redistributable=True,
+        attribution=(
+            "Contains information from Rainfall across Singapore, National Environment Agency, "
+            "via data.gov.sg under the Singapore Open Data Licence version 1.0 "
+            "(https://data.gov.sg/open-data-licence)."
+        ),
+    ),
     # ── Oceania ─────────────────────────────────────────────────────────
     "bom": _s(
         key="bom", label="BOM Water Data Online", region="Australia",
@@ -895,6 +910,7 @@ def build_collector(source_key: str, api_key: str | None = None, **ctor_kwargs):
         "japan_mlit": lambda: c.JapanMLITCollector(),
         "korea_wamis": lambda: c.KoreaWAMISCollector(),
         "india_wris": lambda: c.IndiaWRISCollector(),
+        "singapore_nea": lambda: c.SingaporeNEACollector(api_key=api_key),
         "noaa_nwps": lambda: c.NOAANWPSCollector(),
         "ireland_opw": lambda: c.IrelandOPWCollector(),
         "greece_hydroscope": lambda: c.GreeceHydroscopeCollector(),

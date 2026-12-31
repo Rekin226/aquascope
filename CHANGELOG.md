@@ -8,6 +8,8 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- **Singapore NEA rainfall** (#927) adds five-minute totals from individual gauges to Python, the CLI and the dashboard.
+  Request the latest snapshot or all pages of a Singapore date range, optionally filtered by station or bounding box.
 - **Baseline rows** (#896): `persistence` and `climatology` have rows of their own in `forecast_skill.parquet` and `forecast_skill_gauges.parquet`. They are not ranked as forecasts.
 - **Climatology skill in the daily scorecard** (#896): gauge records are read within the time budget, and `climatology()` is much faster.
 - **The river card says when a forecast did not beat persistence** (#896): a line per model at gauges where today's flow did as well or better at 1 to 3 days, and a `persistence` list in the `forecast_skill` output.

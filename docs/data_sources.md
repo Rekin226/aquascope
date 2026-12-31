@@ -1,6 +1,6 @@
 # Data Sources
 
-AquaScope ships **39 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
+AquaScope ships **40 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
 
 Most sources emit point observations and share the unified `water_data` schema (`WaterQualitySample`, `WaterLevelReading`, `ReservoirStatus`). Three aggregate/gridded sources use purpose-built record types that match their data shape: **FAO AQUASTAT** returns country-level `AquastatRecord`, **UN SDG 6** returns `SDG6Indicator`, and **FAO WaPOR** returns gridded `WaPORObservation`.
 
@@ -73,6 +73,7 @@ To request a new source, open an [issue](https://github.com/Rekin226/aquascope/i
 | [IMGW-PIB](https://danepubliczne.imgw.pl) | `poland_imgw` | Poland | Daily stage and discharge from 1951, live network state with alarm and warning stages, water temperature | REST + zipped CSV archive | ✅ |
 | [Japan MLIT](https://www1.river.go.jp/) | `japan_mlit` | Japan | Not offered: the Water Information Database disallows `/water-inf-app/` for every crawler and points programmatic users at the paid 水防災オープンデータ service | — | ❌ |
 | [Korea WAMIS](https://www.wamis.go.kr) | `korea_wamis` | Korea | Hydrology, dam operations | REST | ✅ |
+| [Singapore NEA](https://data.gov.sg/datasets/d_6580738cdd7db79374ed3152159fbd69/view) | `singapore_nea` | Singapore | Five-minute rainfall totals at individual gauges | REST | ✅ |
 | [India WRIS](https://indiawris.gov.in) | `india_wris` | India | River water level | REST | ✅ |
 | [GRDC](https://zenodo.org/records/19126732) | `grdc` | Global | River discharge (in-situ gauges + RSEG satellite) | Zenodo / Dataverse | ✅ |
 | [Canada HYDAT](https://api.weather.gc.ca/collections/hydrometric-daily-mean) | `canada_hydat` | Canada | Historical daily mean discharge | OGC API | ✅ |
@@ -198,6 +199,7 @@ leave missing hours unknown. The feed can change as reports arrive.
 | Hub'Eau | No | Open access |
 | PEGELONLINE | No | Open access |
 | Japan MLIT / Korea WAMIS | No | Open access; Japan MLIT is not read because its robots.txt disallows the data path |
+| Singapore NEA | No | [Six requests per ten seconds](https://guide.data.gov.sg/developer-guide/api-overview/api-rate-limits) without a key. An API key is recommended for production. |
 | South Africa DWS | No | Open access; provider backend availability varies |
 | CAMELS-CL | No | Open access |
 | CAMELS-BR | No | Open access via Zenodo |
@@ -213,6 +215,36 @@ leave missing hours unknown. The feed can change as reports arrive.
 ## Adding a new source
 
 Want to add your country's water data? See the contributor guide: [adding a data source](guides/adding_data_source.md).
+
+## Singapore NEA rainfall
+
+The National Environment Agency publishes [Rainfall across Singapore](https://data.gov.sg/datasets/d_6580738cdd7db79374ed3152159fbd69/view)
+as five-minute totals in millimetres. Each `ClimateReading` keeps the agency's timestamp
+(UTC+08:00). A zero means the gauge recorded no rain. Missing observations stay absent,
+so check coverage before summing a day.
+
+```python
+from aquascope import collect
+
+latest = collect("singapore_nea")
+rain = collect("singapore_nea", station_id="S218", start_date="2025-01-10")
+```
+
+```sh
+aquascope collect --source singapore_nea --station-id S218 --start-date 2025-01-10
+```
+
+One date selects that Singapore day. Add `end_date` (`--end-date`) for an inclusive range.
+The [v2 API](https://guide.data.gov.sg/developer-guide/real-time-apis/move-from-v1-to-v2)
+returns every gauge, newest observations first. The collector follows all pages for each
+day and applies station and bounding-box filters locally. A day can take 12 requests.
+The station catalogue and Explorer use the latest snapshot. Selecting a gauge in the
+Explorer shows only its latest five-minute total. For earlier readings use Python, the
+CLI or the dashboard. Historical pages can contain other gauges.
+
+When reusing the data, credit the source prominently and link to the current licence.
+For example, “Contains information from Rainfall across Singapore, National Environment
+Agency, via data.gov.sg under the [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).”
 
 ## South Africa DWS Verified Hydrology
 

@@ -25,6 +25,7 @@ from aquascope.collectors.openmeteo import OpenMeteoCollector
 from aquascope.collectors.pegelonline import PegelonlineCollector
 from aquascope.collectors.poland_imgw import PolandIMGWCollector
 from aquascope.collectors.sdg6 import SDG6Collector
+from aquascope.collectors.singapore_nea import SingaporeNEACollector
 from aquascope.collectors.south_africa_dws import SouthAfricaDWSCollector
 from aquascope.collectors.taiwan_civil_iot import TaiwanCivilIoTCollector
 from aquascope.collectors.taiwan_cwa import TaiwanCWACollector
@@ -67,6 +68,7 @@ __all__ = [
     "PolandIMGWCollector",
     "PegelonlineCollector",
     "SDG6Collector",
+    "SingaporeNEACollector",
     "SouthAfricaDWSCollector",
     "TaiwanCivilIoTCollector",
     "TaiwanDataGovCollector",

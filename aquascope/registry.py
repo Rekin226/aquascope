@@ -161,6 +161,17 @@ SOURCES: dict[str, SourceMeta] = {
         ),
     ),
     # ── Africa ──────────────────────────────────────────────────────────
+    # gh-gmet core SYNOP only. See the WIS2 discovery record and WMO policy in docs/data_sources.md.
+    "ghana_gmet": _s(
+        key="ghana_gmet", label="Ghana GMet hourly precipitation", region="Ghana",
+        description="Hourly precipitation totals at fixed land stations from Ghana's WIS2 SYNOP feed",
+        agency="Ghana Meteorological Agency", country="GHA",
+        homepage="https://wis2.meteo.gov.gh/oapi/collections?f=html",
+        variables=("precipitation",), output_model="ClimateReading",
+        license="WMO Unified Data Policy (core)", redistributable=True,
+        attribution="Ghana Meteorological Agency, WIS2 gh-gmet core SYNOP",
+        browser_reachable=False,  # Duplicate Access-Control-Allow-Origin headers (2026-12-31).
+    ),
     "south_africa_dws": _s(
         key="south_africa_dws", label="South Africa DWS Verified Hydrology", region="South Africa",
         description="Verified daily river discharge and point water level from South African gauges",
@@ -870,6 +881,7 @@ def build_collector(source_key: str, api_key: str | None = None, **ctor_kwargs):
         "grdc": lambda: c.GRDCCollector(),
         "openmeteo": lambda: c.OpenMeteoCollector(mode=ctor_kwargs.get("mode", "weather")),
         "sdg6": lambda: c.SDG6Collector(),
+        "ghana_gmet": lambda: c.GhanaGMetCollector(),
         "south_africa_dws": lambda: c.SouthAfricaDWSCollector(),
         "gemstat": lambda: c.GEMStatCollector(),
         "aquastat": lambda: c.AquastatCollector(),

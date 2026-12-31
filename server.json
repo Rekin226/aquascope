@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Rekin226/aquascope",
+  "title": "AquaScope Hydrology",
+  "description": "River gauges from agencies worldwide: records, flood frequency, forecasts, studies. Keyless.",
+  "repository": {
+    "url": "https://github.com/Rekin226/aquascope",
+    "source": "github"
+  },
+  "websiteUrl": "https://rekin226.github.io/aquascope/mcp/",
+  "version": "1.8.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "aquascope",
+      "version": "1.8.0",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "mcp>=1.2",
+          "description": "The MCP SDK (the package's mcp extra)"
+        },
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "pyarrow>=14",
+          "description": "Reads the Archive catalog (the package's mcp extra)"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

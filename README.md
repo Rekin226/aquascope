@@ -136,6 +136,7 @@ from catalog health. Exports also work with [R, QGIS, DuckDB and Julia](docs/rea
 See the [executable Python quickstart](docs/getting_started.md) and
 [validation scope](docs/validation_scope.md) before using a flood result in a decision.
 
+<!-- mcp-name: io.github.Rekin226/aquascope -->
 Prefer an assistant? `pip install "aquascope[mcp]"` then `claude mcp add aquascope -- aquascope mcp` gives Claude (or any
 MCP client) `find_stations`, `get_timeseries`, `analyze_station` and `flood_frequency` over the same catalog and methods
 ([docs](docs/mcp.md)).

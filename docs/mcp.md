@@ -33,6 +33,19 @@ same shape:
 If `aquascope` is not on the client's PATH, use the interpreter explicitly:
 `"command": "/path/to/python", "args": ["-m", "aquascope.cli", "mcp"]`.
 
+### From the MCP Registry
+
+From the release after 1.8.0, AquaScope is listed in the official [MCP Registry](https://registry.modelcontextprotocol.io/) as
+`io.github.Rekin226/aquascope`, so clients that browse the registry can add it without the steps above. The entry
+runs the same server with no install of your own:
+
+```bash
+uvx --with "mcp>=1.2" --with "pyarrow>=14" aquascope mcp
+```
+
+The `--with` arguments bring in the `mcp` extra; a bare `uvx aquascope mcp` stops and asks for it. The entry is
+`server.json` at the repository root, and each release publishes it after the PyPI upload.
+
 ## Tools
 
 | tool | what it does | touches an agency? |

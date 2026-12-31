@@ -166,3 +166,9 @@ def test_persistence_note_only_when_the_model_did_not_beat_it():
     out = fs.forecast_skill(lost["station_id"], source=lost["source"], gauges=pd.DataFrame([lost]),
                             network=pd.DataFrame())
     assert out["persistence"] == [f"GloFAS: {note}"]
+
+
+def test_baselines_are_never_ranked():
+    model = _row("glofas", "raw", 1.8, 40)
+    out = fs.rank_models([model, _row("persistence", "raw", 1.1, 40), _row("climatology", "raw", 1.2, 40)])
+    assert [r["model"] for r in out["ranked"]] == ["glofas"] and not out["not_enough"]

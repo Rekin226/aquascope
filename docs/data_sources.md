@@ -154,6 +154,32 @@ Notes, checked on 2026-10-22:
 
 ---
 
+## Regional source survey · Ghana
+
+Checked 31 December 2026 UTC for [#446](https://github.com/Rekin226/aquascope/issues/446).
+These are leads for collectors. The public pages checked below did not establish
+a downloadable Ghanaian river stage or discharge series.
+
+| Agency in Ghana | Observations | Access checked | Reuse |
+| --- | --- | --- | --- |
+| [Ghana Hydrological Authority](https://hydro.gov.gh/hydrology/) | River levels and streamflow | The Hydrology Unit and [services page](https://hydro.gov.gh/our-services/) describe monitoring. No public observation endpoint found there. | Key requirements and redistribution terms unknown. |
+| [Water Resources Commission](https://wrc.gov.gh/ova_sev/data-collect-coalate-disseminate-data/) | Water quality | [Request form for non-staff](https://wrc.gov.gh/ova_doc/water-quality-data-request-form/). The download is a form. No public API found on these pages. | [Page 2 of the form](https://wrc.gov.gh/wp-content/uploads/2025/07/Water-Quality-Data-Request-Form.pdf#page=2) requires prior written consent to modify or redistribute the requested data. |
+| [Ghana Meteorological Agency](https://wis2.meteo.gov.gh/oapi/collections?f=html) | Hourly precipitation at fixed land stations | WIS2 SYNOP, GeoJSON, no account or key needed for the call below. [Collector request #922](https://github.com/Rekin226/aquascope/issues/922). | [Dataset metadata](https://wis2.meteo.gov.gh/oapi/collections/discovery-metadata/items/urn%3Awmo%3Amd%3Agh-gmet%3Acore.surface-based-observations.synop?f=json) marks this collection as core. The [WMO Unified Data Policy](https://public.wmo.int/wmo-unified-data-policy) allows use, reuse and sharing of core data without charge or conditions. |
+
+To check recent precipitation, request five observations from the [GMet API](https://wis2.meteo.gov.gh/oapi/openapi?f=json).
+
+```bash
+curl -fsS 'https://wis2.meteo.gov.gh/oapi/collections/urn:wmo:md:gh-gmet:core.surface-based-observations.synop/items?f=json&name=total_precipitation_or_total_water_equivalent&limit=5&sortby=-reportTime'
+```
+
+Read the accumulation interval in `properties.phenomenonTime`. For example,
+a query for station `0-288-0-65464` between 25 and 26 December 2026 at midnight
+UTC returned **25 reports**. The first one covered 23:00–00:00 starting on
+24 December. The remaining 24 covered 25 December. Keep measured zeros and
+leave missing hours unknown. The feed can change as reports arrive.
+
+---
+
 ## API Keys — what you need before collecting
 
 | Source | Key required? | How to get one |

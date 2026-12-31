@@ -480,6 +480,15 @@
         "code",
         "bug"
       ]
+    },
+    {
+      "login": "CalibratedGhosts",
+      "name": "CalibratedGhosts",
+      "avatar_url": "https://avatars.githubusercontent.com/u/261813947?v=4",
+      "profile": "https://github.com/CalibratedGhosts",
+      "contributions": [
+        "doc"
+      ]
     }
   ],
   "commitType": "docs"

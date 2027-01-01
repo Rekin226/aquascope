@@ -21,6 +21,7 @@ All notable changes to AquaScope are documented here.
 - **Botswana and Okavango/Chobe source survey** (#446): documents source access, reuse constraints, and gaps without registering unverified collectors.
 
 ### Fixed
+- **Flow duration curves** now select the correct discharge at exact percentile boundaries such as Q29 with 100 observations.
 - Low-flow statistics preserve missing calendar days when forming n-day averages, so gaps cannot join separate observations into a false low-flow window.
 - Match flow-duration percentile values to the empirical curve's one-based exceedance ranks, including exact Q50/Q95 sample positions.
 - Keep recent 30/90-day flow summaries within their calendar windows and require 80% observed daily coverage.

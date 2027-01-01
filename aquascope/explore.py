@@ -452,7 +452,7 @@ def _agency_record_if_longer(
 #: Archive's mirror or a record the user attaches.
 DIRECT_FETCH_SOURCES = frozenset({"usgs", "uk_ea", "hubeau_hydrometrie", "pegelonline", "ireland_opw",
                                   "greece_hydroscope", "greece_openhi", "poland_imgw", "taiwan_cwa",
-                                  "bom", "brazil_ana"})
+                                  "bom", "brazil_ana", "singapore_nea"})
 
 
 def can_fetch(source: str) -> bool:
@@ -676,6 +676,24 @@ def fetch_series(
             "preferred over provisional (Bruto), published in batches months behind real time; stations on the "
             f"telemetric or water-quality networks only have no record here; {asked}."
         )
+    elif source == "singapore_nea":
+        # A day costs up to 12 requests for every gauge together. A map click
+        # fetches just the latest report. Keep its exact time in the note, as
+        # the Explorer's daily chart must not imply a daily rainfall total.
+        today = datetime.now(timezone(timedelta(hours=8))).date()
+        window.update(start=today, end=today, years=None)
+        if variable not in (None, "precipitation"):
+            return _fetched(None, "", "", "Singapore NEA gauges report rainfall only.", window)
+        recs = build_collector(source).collect(station_id=station_id)
+        note = "Singapore NEA, latest five-minute rainfall total only"
+        s = None
+        if recs:
+            # Keep the offset: converting to UTC puts a midnight total on the previous chart day.
+            last = recs[-1]
+            s = pd.Series({last.sample_datetime: last.value})
+            note += f" ({last.sample_datetime.isoformat()})"
+        note += ". Use the collector with start_date for historical reports."
+        return _fetched(s, "precipitation", "mm", note, window)
     elif source == "taiwan_cwa":
         # CODIS answers one calendar year per request and each takes several
         # seconds at the source, so the full record is never asked for here:

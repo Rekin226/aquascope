@@ -13,6 +13,7 @@ from aquascope.collectors.copernicus import CopernicusCollector
 from aquascope.collectors.eu_wfd import EUWFDCollector
 from aquascope.collectors.france_hubeau import HubeauHydrometrieCollector
 from aquascope.collectors.gemstat import GEMStatCollector
+from aquascope.collectors.ghana_gmet import GhanaGMetCollector
 from aquascope.collectors.grdc import GRDCCollector
 from aquascope.collectors.greece_hydroscope import GreeceHydroscopeCollector
 from aquascope.collectors.greece_openhi import GreeceOpenhiCollector
@@ -56,6 +57,7 @@ __all__ = [
     "CopernicusCollector",
     "EUWFDCollector",
     "GEMStatCollector",
+    "GhanaGMetCollector",
     "GRDCCollector",
     "GreeceHydroscopeCollector",
     "GreeceOpenhiCollector",

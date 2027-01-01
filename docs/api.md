@@ -22,7 +22,7 @@ The most common entry points live in `aquascope.api`:
 
 ## Data collectors
 
-40 unified collectors. Every collector returns records in the same Pydantic schema.
+41 unified collectors. Every collector returns records in the same Pydantic schema.
 
 ::: aquascope.collectors
     options:

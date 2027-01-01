@@ -269,6 +269,7 @@
    "EUWFDCollector",
    "GEMStatCollector",
    "GRDCCollector",
+   "GhanaGMetCollector",
    "GreeceHydroscopeCollector",
    "GreeceOpenhiCollector",
    "HubeauHydrometrieCollector",

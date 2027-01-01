@@ -71,9 +71,19 @@ def is_blocked_source(key: str) -> bool:
 
 
 # Signatures of the rejection pages the agencies' edges serve instead of data.
-# Matched case-insensitively against the failure text, for any source.
-_WAF_SIGNATURES = (
+# Matched case-insensitively against the failure text.
+#
+# "Request Rejected" is specific to the F5 block page, so it counts on its own,
+# for any source, whatever the status.
+_BLOCK_PAGE_SIGNATURES = (
     "request rejected",  # F5 / BIG-IP block pages
+)
+
+# Denial wording that also occurs in ordinary failures -- "Access denied, check
+# your API key" on an expired key, "see reference #12" in a schema error -- so
+# it counts only when the failure also looks like an edge denial: an HTML body
+# or a 403/451 status.
+_CONDITIONAL_SIGNATURES = (
     "support id",  # the F5 page's trace id ("support ID is: ...")
     "just a moment",  # Cloudflare's challenge title
     "attention required",  # Cloudflare's block page title
@@ -89,12 +99,19 @@ _HTML_MARKERS = ("<html", "text/html", "<!doctype")
 _BLOCKING_STATUS = (403, 451)
 
 # Failure-text markers of a network-level answer: how an agency's edge refuses
-# a runner it does not serve, before any HTTP response exists.
+# a runner it does not serve, before any HTTP response exists. The connect
+# markers name the exception types and the two refusal phrases, not the bare
+# substrings "connect"/"connection", so a KeyError whose message happens to
+# mention a connection stays a code fault.
 _NETWORK_MARKERS = (
     "timeout",
     "timed out",
-    "connect",
-    "connection",
+    "connecterror",
+    "connecttimeout",
+    "readtimeout",
+    "remoteprotocolerror",
+    "connection refused",
+    "connection reset",
     "refused",
     "unreachable",
     "reset by peer",
@@ -117,20 +134,30 @@ def is_blocked_failure(text: str, *, source: str = "", status_code: int | None =
 
     Rules, in order:
 
-    1. A WAF rejection signature in the response text (F5 "Request Rejected",
-       a Cloudflare challenge, an Akamai "Access Denied" page) means the agency
-       answered with a block page, for any source.
+    1. The F5 "Request Rejected" signature is specific to the block page, so it
+       means the agency answered with a block for any source, whatever the
+       status.
     2. A 403/451 with an HTML body is an edge denial; for a listed source even
        a bare 403/451 counts, whatever the body.
-    3. For a listed source, a network-level failure (timeout, refused, dropped
-       connection) is how the agency answers runners outside its region.
+    3. Denial wording shared with ordinary failures ("Access Denied", "support
+       ID", "Just a moment", "Attention Required", "Reference #") counts only
+       when the failure also looks like an edge denial: an HTML body or a
+       403/451 status. An expired key ("Access denied, check your API key" on
+       a 401) or a schema change ("see reference #12") stays a code fault.
+    4. For a listed source, a network-level failure (timeout, connection
+       refused, dropped connection) is how the agency answers runners outside
+       its region. Bare "connect"/"connection" substrings no longer count, so
+       a KeyError whose message mentions a connection stays a code fault.
 
     A plain 404, a JSON parse error with no block marker, or any other failure
     stays a code fault -- for listed sources too.
     """
     low = (text or "").lower()
-    if any(signature in low for signature in _WAF_SIGNATURES):
+    if any(signature in low for signature in _BLOCK_PAGE_SIGNATURES):
         return True
     if status_code in _BLOCKING_STATUS and (is_blocked_source(source) or any(m in low for m in _HTML_MARKERS)):
         return True
+    if any(signature in low for signature in _CONDITIONAL_SIGNATURES):
+        if any(marker in low for marker in _HTML_MARKERS) or status_code in _BLOCKING_STATUS:
+            return True
     return is_blocked_source(source) and is_network_failure(low)

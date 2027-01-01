@@ -92,8 +92,12 @@ def test_blocked_source_list_matches_registry(blocked) -> None:
 # --- is_blocked_failure, the pure classifier ----------------------------------------------
 
 
-WAF_SIGNATURES = [
-    "Request Rejected",
+BLOCK_PAGE_SIGNATURES = ["Request Rejected"]
+
+# Denial wording that also occurs in ordinary errors ("Access denied, check your
+# API key", "see reference #12"), so it counts only with an HTML body or a
+# 403/451 status (#920 review).
+CONDITIONAL_SIGNATURES = [
     "support ID",
     "Just a moment",
     "Attention Required",
@@ -102,10 +106,49 @@ WAF_SIGNATURES = [
 ]
 
 
-@pytest.mark.parametrize("signature", WAF_SIGNATURES)
-def test_waf_signature_blocks_any_source(blocked, signature) -> None:
+@pytest.mark.parametrize("signature", BLOCK_PAGE_SIGNATURES)
+def test_request_rejected_blocks_any_source(blocked, signature) -> None:
     text = f"HTTP error from the agency: {signature}. The collector code is untouched."
     assert blocked.is_blocked_failure(text, source="usgs") is True
+
+
+@pytest.mark.parametrize("signature", CONDITIONAL_SIGNATURES)
+def test_conditional_signature_plain_text_does_not_block(blocked, signature) -> None:
+    # These are common words in ordinary errors: blocking on them alone hides
+    # real failures as BLOCKED, and BLOCKED never fails the job.
+    text = f"HTTP error from the agency: {signature}. The collector code is untouched."
+    assert blocked.is_blocked_failure(text, source="usgs") is False
+
+
+@pytest.mark.parametrize("signature", CONDITIONAL_SIGNATURES)
+def test_conditional_signature_with_html_blocks(blocked, signature) -> None:
+    text = f"<html><body>{signature}: the agency edge answered with a denial page.</body></html>"
+    assert blocked.is_blocked_failure(text, source="usgs") is True
+
+
+@pytest.mark.parametrize("signature", CONDITIONAL_SIGNATURES)
+@pytest.mark.parametrize("status", [403, 451])
+def test_conditional_signature_with_blocking_status_blocks(blocked, signature, status) -> None:
+    text = f"The agency edge answered: {signature}."
+    assert blocked.is_blocked_failure(text, source="usgs", status_code=status) is True
+
+
+def test_expired_key_and_schema_change_stay_failures(blocked) -> None:
+    # The maintainer's regression cases from the #920 review: an expired API key
+    # and a schema change are denial wording on non-blocking statuses, so they
+    # must stay failures instead of hiding as BLOCKED forever.
+    assert (
+        blocked.is_blocked_failure(
+            "HTTPStatusError: 401 Unauthorized: Access denied, check your API key",
+            source="usgs",
+            status_code=401,
+        )
+        is False
+    )
+    assert (
+        blocked.is_blocked_failure("ValueError: unexpected column in response, see reference #12", source="grdc")
+        is False
+    )
 
 
 @pytest.mark.parametrize("status", [403, 451])
@@ -122,6 +165,23 @@ def test_listed_source_network_failure_is_blocked(blocked) -> None:
     assert blocked.is_blocked_failure("Connection refused", source="taiwan_wra_level") is True
     # The same failure on a source the list does not know stays a plain failure.
     assert blocked.is_blocked_failure("Connection refused", source="usgs") is False
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("KeyError: 'connection'", False),  # a KeyError is not a network refusal
+        ("httpx.ConnectError: connection failed", True),
+        ("httpx.ReadTimeout: timed out", True),
+        ("httpx.RemoteProtocolError: peer closed", True),
+        ("connection reset", True),
+    ],
+)
+def test_listed_source_network_markers_stay_tight(blocked, text, expected) -> None:
+    # The bare "connect"/"connection" substrings used to match, so a KeyError
+    # whose message mentions a connection read as blocked (#920 review). Only
+    # the exception names and the refusal phrases count now.
+    assert blocked.is_blocked_failure(text, source="taiwan_wra_level") is expected
 
 
 def test_listed_source_json_error_stays_fail(blocked) -> None:

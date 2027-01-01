@@ -102,11 +102,11 @@ SOURCES: dict[str, SourceMeta] = {
     # No reuse terms found for the a5 API (checked 2027-01-01, see #929).
     "argentina_ina": _s(
         key="argentina_ina", label="INA Alerta (a5)", region="Argentina",
-        description="Observed river stage from Argentina's INA hydrological alert system",
+        description="River stage and daily mean discharge from Argentina's INA hydrological alert system",
         agency="Instituto Nacional del Agua", country="ARG",
         homepage="https://alerta.ina.gob.ar/",
-        variables=("water_level",),
-        output_model="WaterLevelReading",
+        variables=("discharge", "water_level"),
+        output_model="StreamflowReading | WaterLevelReading",
         license="unknown", redistributable=False,
         attribution="Instituto Nacional del Agua (INA, SIyAH) and the originating station network",
     ),

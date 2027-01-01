@@ -290,6 +290,13 @@ def cmd_collect(args: argparse.Namespace) -> None:
             kwargs["start_date"] = args.start_date
         if args.end_date:
             kwargs["end_date"] = args.end_date
+    if source == "argentina_ina":
+        if not (args.station and args.start_date and args.end_date):
+            logger.error("Argentina INA requires --station, --start-date and --end-date.")
+            sys.exit(1)
+        kwargs["station_id"] = args.station
+        kwargs["start"] = args.start_date
+        kwargs["end"] = args.end_date
     if source == "ireland_opw" and args.max_stations:
         kwargs["max_stations"] = args.max_stations
     if source == "bom":

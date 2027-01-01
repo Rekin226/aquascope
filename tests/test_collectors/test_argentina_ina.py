@@ -44,3 +44,14 @@ def test_request_failure_raises_collector_error():
     client.get_json.side_effect = RuntimeError("boom")
     with pytest.raises(CollectorError):
         _collect(client)
+
+
+def test_collects_daily_mean_discharge():
+    client = MagicMock()
+    discharge = {**_series(26616, 1), "var": {"id": 40}}
+    client.get_json.side_effect = [
+        {"rows": [discharge]},
+        [{"timestart": "2026-12-30T03:00:00.000Z", "valor": 47850.6}],
+    ]
+    records = _collect(client)
+    assert [r.discharge_cms for r in records] == [47850.6]

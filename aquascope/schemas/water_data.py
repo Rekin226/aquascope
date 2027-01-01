@@ -55,7 +55,7 @@ class DataSource(str, Enum):
     COLORADO_CDSS = "colorado_cdss"
     BRAZIL_ANA = "brazil_ana"
     BRAZIL_ANA_RNQA = "brazil_ana_rnqa"
-
+    ARGENTINA_INA = "argentina_ina"
 
 class GeoLocation(BaseModel):
     """Geographic coordinates for a monitoring station or sample point."""

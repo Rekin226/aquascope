@@ -99,6 +99,17 @@ SOURCES: dict[str, SourceMeta] = {
         license="US-PD", redistributable=True,
         attribution="U.S. Geological Survey, National Water Information System (public domain)",
     ),
+    # No reuse terms found for the a5 API (checked 2027-01-01, see #929).
+    "argentina_ina": _s(
+        key="argentina_ina", label="INA Alerta (a5)", region="Argentina",
+        description="Observed river stage from Argentina's INA hydrological alert system",
+        agency="Instituto Nacional del Agua", country="ARG",
+        homepage="https://alerta.ina.gob.ar/",
+        variables=("water_level",),
+        output_model="WaterLevelReading",
+        license="unknown", redistributable=False,
+        attribution="Instituto Nacional del Agua (INA, SIyAH) and the originating station network",
+    ),
     "noaa_nwps": _s(
         key="noaa_nwps", label="NOAA NWPS", region="United States",
         description="River stage and discharge observations and forecasts across US stream gauges",
@@ -911,6 +922,7 @@ def build_collector(source_key: str, api_key: str | None = None, **ctor_kwargs):
         "bom": lambda: c.BOMCollector(),
         "colorado_cdss": lambda: c.ColoradoCDSSCollector(api_key=api_key),
         "canada_hydat": lambda: c.CanadaHydatCollector(),
+        "argentina_ina": lambda: c.ArgentinaINACollector(),
     }
     if source_key in factories:
         return factories[source_key]()

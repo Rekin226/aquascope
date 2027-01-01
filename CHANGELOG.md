@@ -19,10 +19,17 @@ All notable changes to AquaScope are documented here.
 - **Botswana and Okavango/Chobe source survey** (#446): documents source access, reuse constraints, and gaps without registering unverified collectors.
 
 ### Fixed
+- Low-flow statistics preserve missing calendar days when forming n-day averages, so gaps cannot join separate observations into a false low-flow window.
+- Match flow-duration percentile values to the empirical curve's one-based exceedance ranks, including exact Q50/Q95 sample positions.
+- Keep recent 30/90-day flow summaries within their calendar windows and require 80% observed daily coverage.
+- **Annual trends**: use calendar years for Sen's slope in change-point studies, area summaries and drought temperature trends so missing years do not shorten the time between observations.
+- The annual river bulletin reports missing country metadata and omits country rankings when the extremes are tied.
+- The annual river bulletin compares daily flow with the unrounded 10th percentile so rounding cannot create or hide a low-flow spell.
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio
   deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).
 - **Net longwave radiation cites the daily equation**: `eto.net_longwave_radiation` now refers to ASCE-EWRI (2005) Eq. 18
   for its 0.3-1.0 bound on `Rs/Rso`. Eq. 45, cited in 1.8.0, is the hourly form with the same limits, so no value changes.
+- The Brazil ANA harvest keeps the previous station catalog if an ArcGIS query returns an error or a page without a valid feature list.
 
 ## [1.8.0] - 2026-12-29
 

@@ -131,6 +131,29 @@ class TestBrazilANAStations:
         rain_station = next(s for s in stations if s.station_id == "15400001")
         assert rain_station.variables == ("precipitation",)
 
+    def test_stations_rejects_an_arcgis_error_after_a_valid_page(self, monkeypatch):
+        # A partial success would replace the last good catalog in the archive.
+        monkeypatch.setattr("aquascope.collectors.brazil_ana.STATIONS_PAGE_SIZE", len(FAKE_STATIONS_PAGE["features"]))
+        client = MagicMock()
+        client.get_json.side_effect = [
+            FAKE_STATIONS_PAGE,
+            {"error": {"code": 500, "message": "Error performing query operation"}},
+        ]
+        with pytest.raises(RuntimeError, match="500.*Error performing query operation"):
+            BrazilANACollector(client=client).stations()
+
+    @pytest.mark.parametrize("page", [[], {}, {"features": None}, {"features": {}}])
+    def test_stations_rejects_a_missing_or_invalid_feature_list(self, page):
+        client = MagicMock()
+        client.get_json.return_value = page
+        with pytest.raises(RuntimeError, match="features"):
+            BrazilANACollector(client=client).stations()
+
+    def test_stations_accepts_an_empty_feature_list(self):
+        client = MagicMock()
+        client.get_json.return_value = {"features": []}
+        assert BrazilANACollector(client=client).stations() == []
+
     def test_stations_no_auth_required(self):
         """Station catalog must not touch the OAuth endpoint."""
         mock_client = MagicMock()

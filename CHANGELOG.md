@@ -16,6 +16,7 @@ All notable changes to AquaScope are documented here.
   (PyPI, stdio, run with `uvx` and the `mcp` extra), the README carries the registry's ownership line, and the release
   workflow publishes the entry once the version is on PyPI. A test keeps `server.json` in step with the package version.
 - **Ghana source survey** (#446, #922) records how three national agencies share observations and how to read the midnight boundary in GMet’s hourly precipitation feed.
+- **Botswana and Okavango/Chobe source survey** (#446): documents source access, reuse constraints, and gaps without registering unverified collectors.
 
 ### Fixed
 - **Cite 1.8.0 by its version DOI**: `CITATION.cff`, the README and docs BibTeX, the Explorer's Cite this and the Studio

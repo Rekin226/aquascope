@@ -354,3 +354,92 @@ def test_main_issue_body_for_a_404_still_carries_the_reproduce_advice(harvest, m
     out = capsys.readouterr().out
     assert "Reproduce locally" in out
     assert harvest.BLOCKED_PREFIX not in out
+
+
+# --- #920 review: wrapped retry errors and status recovery ---------------------------------
+
+
+def _wrapped_status_error(status: int) -> RuntimeError:
+    """What the retrying client raises after exhausting attempts: a bare
+    RuntimeError whose __cause__ is the httpx error carrying the status."""
+    err = RuntimeError(f"All 3 attempts failed for https://example.invalid/api (status {status})")
+    err.__cause__ = _HttpError("httpx error", status)
+    return err
+
+
+def test_wrapped_403_blocks_every_listed_source(health, blocked, monkeypatch) -> None:
+    # Every key in BLOCKED_SOURCES has a probe, and a wrapped 403 -- the status
+    # on the __cause__, not on the RuntimeError itself -- reports BLOCKED for
+    # all of them, never a failure.
+    assert len(blocked.BLOCKED_SOURCES) == 10, "the blocked list grew or shrank; update this test"
+    for source in blocked.BLOCKED_SOURCES:
+        assert source in health.PROBES, f"{source} is blocked but has no probe"
+        _patch(monkeypatch, _FakeCollector(error=_wrapped_status_error(403)))
+        outcome = health.run_probe(source, health.PROBES[source])
+        assert outcome.status == health.BLOCKED, f"{source} reported {outcome.status}"
+        assert not outcome.failing, f"{source} is failing but BLOCKED is not a failure"
+
+
+def test_wrapped_403_stays_a_failure_for_an_unlisted_source(health, monkeypatch) -> None:
+    # A bare 403 without an HTML body stays a code/auth fault for a source
+    # that is not listed as blocked.
+    _patch(monkeypatch, _FakeCollector(error=_wrapped_status_error(403)))
+    outcome = health.run_probe("usgs", health.PROBES["usgs"])
+    assert outcome.status == health.FAIL
+    assert outcome.failing
+
+
+def test_wrapped_503_blocks_only_the_source_that_declares_it(health, monkeypatch) -> None:
+    # taiwan_wra_fhy records blocking_status=503 (the FHY API answers 503 from
+    # outside Taiwuan); 503 alone blocks no other source, listed or not.
+    _patch(monkeypatch, _FakeCollector(error=_wrapped_status_error(503)))
+    outcome = health.run_probe("taiwan_wra_fhy", health.PROBES["taiwan_wra_fhy"])
+    assert outcome.status == health.BLOCKED
+    assert not outcome.failing
+
+    _patch(monkeypatch, _FakeCollector(error=_wrapped_status_error(503)))
+    outcome = health.run_probe("taiwan_wra_level", health.PROBES["taiwan_wra_level"])
+    assert outcome.status == health.FAIL
+    assert outcome.failing
+
+    _patch(monkeypatch, _FakeCollector(error=_wrapped_status_error(503)))
+    outcome = health.run_probe("usgs", health.PROBES["usgs"])
+    assert outcome.status == health.FAIL
+    assert outcome.failing
+
+
+def test_status_code_follows_the_cause_chain(health) -> None:
+    # _status_code walks __cause__ up to five links: the retry wrapper carries
+    # no status of its own, the httpx error underneath it does.
+    assert health._status_code(_wrapped_status_error(403)) == 403
+    assert health._status_code(_HttpError("x", 451)) == 451
+
+
+def test_is_blocked_failure_from_text_with_recovered_status(blocked) -> None:
+    # The harvest path: health.json carries no status field, so the status is
+    # recovered from the failure text and passed in (harvest_issues.diagnose).
+    # A listed source's wrapped 403 classifies; usgs does not.
+    text = "All 3 attempts failed for https://example.invalid/api (status 403)"
+    status = blocked.status_code_from_text(text)
+    assert status == 403
+    assert blocked.is_blocked_failure(text, source="south_africa_dws", status_code=status) is True
+    assert blocked.is_blocked_failure(text, source="usgs", status_code=status) is False
+
+
+def test_diagnose_prefixes_blocked_wrapped_errors(harvest) -> None:
+    blocked_text = "All 3 attempts failed for https://example.invalid/api (status 403)"
+    assert harvest.diagnose(blocked_text, source="south_africa_dws").startswith(harvest.BLOCKED_PREFIX)
+    assert not harvest.diagnose(blocked_text, source="usgs").startswith(harvest.BLOCKED_PREFIX)
+
+    fhy_text = "All 3 attempts failed for https://example.invalid/api (status 503)"
+    assert harvest.diagnose(fhy_text, source="taiwan_wra_fhy").startswith(harvest.BLOCKED_PREFIX)
+    assert not harvest.diagnose(fhy_text, source="usgs").startswith(harvest.BLOCKED_PREFIX)
+
+
+def test_status_code_from_text_sanity(blocked) -> None:
+    assert blocked.status_code_from_text("HTTP 403") == 403
+    assert blocked.status_code_from_text("(status 403)") == 403
+    assert blocked.status_code_from_text("status_code=403") == 403
+    # The word-boundary guard: a class name is not a status.
+    assert blocked.status_code_from_text("HTTPStatusError: 401") is None
+    assert blocked.status_code_from_text("") is None

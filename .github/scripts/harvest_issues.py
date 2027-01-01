@@ -25,7 +25,7 @@ from pathlib import Path
 # script and when tests load this file by path (the harvest_repair.py pattern).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from blocked_sources import is_blocked_failure  # noqa: E402
+from blocked_sources import is_blocked_failure, status_code_from_text  # noqa: E402
 
 LABELS = ["collector-health", "help wanted"]
 TITLE = "collector-health: {source} station catalog failed in the weekly harvest"
@@ -36,9 +36,11 @@ def diagnose(error: str, source: str = "") -> str:
     e = (error or "").lower()
     # Blocked first (issue #897): an agency that answers non-local runners with
     # a WAF rejection, or a listed source whose connection was refused, is not
-    # broken code -- telling the reader to fix the URL would be wrong. The
-    # status is not in health.json, so this classifies from the text alone.
-    if is_blocked_failure(e, source=source):
+    # broken code -- telling the reader to fix the URL would be wrong. health.json
+    # carries no status field, so recover any "(status NNN)" from the text and
+    # pass it in, which lets a listed source's 403 (and taiwan_wra_fhy's 503)
+    # classify instead of falling through to "Unclassified".
+    if is_blocked_failure(e, source=source, status_code=status_code_from_text(error)):
         return (f"{BLOCKED_PREFIX}: the agency rejects non-local runners (WAF page, refused connection, or an "
                 "HTML 403/451). Not a code fault and there is no URL to fix; the source is listed in "
                 ".github/scripts/blocked_sources.py.")

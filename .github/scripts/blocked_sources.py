@@ -23,6 +23,7 @@ Python 3.10+.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 # The opendata.wra.gov.tw firewall has rejected GitHub runners since 2026-11-30
@@ -38,6 +39,7 @@ class BlockedSource:
     key: str  # source key in aquascope.registry.SOURCES
     reason: str  # why the agency answers a rejection, in one line
     recorded: str  # ISO date (YYYY-MM-DD) the block was first recorded
+    blocking_status: int | None = None  # a status that blocks this source on its own (e.g. 503)
 
 
 BLOCKED_SOURCES: dict[str, BlockedSource] = {
@@ -48,7 +50,8 @@ BLOCKED_SOURCES: dict[str, BlockedSource] = {
         BlockedSource("taiwan_wra_groundwater", _WRA_HOST, "2026-11-30"),
         BlockedSource("taiwan_wra_groundwater_daily",
                       "the WRA groundwater query host answers 403 outside Taiwan", "2026-11-30"),
-        BlockedSource("taiwan_wra_fhy", "the FHY API answers 503 from outside Taiwan", "2026-11-30"),
+        BlockedSource("taiwan_wra_fhy",
+                      "the FHY API answers 503 from outside Taiwan", "2026-11-30", blocking_status=503),
         BlockedSource("taiwan_datagov",
                       "data.gov.tw river level is served from opendata.wra.gov.tw, "
                       "which rejects non-Taiwan runners (#844)", "2026-11-30"),
@@ -98,6 +101,10 @@ _HTML_MARKERS = ("<html", "text/html", "<!doctype")
 # Statuses that mean "the edge refused you" rather than "the resource is gone".
 _BLOCKING_STATUS = (403, 451)
 
+# A status carried as free text, e.g. "... (status 403)", "status_code=403" or
+# "HTTP 403". The word boundary keeps "HTTPStatusError: 401" from matching.
+_STATUS_RE = re.compile(r"\b(?:status(?:_?code|\s+code)?|HTTP)\b\s*[:=]?\s*(\d{3})\b", re.IGNORECASE)
+
 # Failure-text markers of a network-level answer: how an agency's edge refuses
 # a runner it does not serve, before any HTTP response exists. The connect
 # markers name the exception types and the two refusal phrases, not the bare
@@ -138,7 +145,8 @@ def is_blocked_failure(text: str, *, source: str = "", status_code: int | None =
        means the agency answered with a block for any source, whatever the
        status.
     2. A 403/451 with an HTML body is an edge denial; for a listed source even
-       a bare 403/451 counts, whatever the body.
+       a bare 403/451 counts, whatever the body, and a source may declare its
+       own blocking status (taiwan_wra_fhy's 503) that counts the same way.
     3. Denial wording shared with ordinary failures ("Access Denied", "support
        ID", "Just a moment", "Attention Required", "Reference #") counts only
        when the failure also looks like an edge denial: an HTML body or a
@@ -155,9 +163,25 @@ def is_blocked_failure(text: str, *, source: str = "", status_code: int | None =
     low = (text or "").lower()
     if any(signature in low for signature in _BLOCK_PAGE_SIGNATURES):
         return True
-    if status_code in _BLOCKING_STATUS and (is_blocked_source(source) or any(m in low for m in _HTML_MARKERS)):
+    # The statuses that count as an edge denial for this source: the shared
+    # 403/451, plus any status the source itself declares as its blocker.
+    entry = blocked_entry(source)
+    blocking = _BLOCKING_STATUS
+    if entry is not None and entry.blocking_status is not None:
+        blocking = _BLOCKING_STATUS + (entry.blocking_status,)
+    if status_code in blocking and (is_blocked_source(source) or any(m in low for m in _HTML_MARKERS)):
         return True
     if any(signature in low for signature in _CONDITIONAL_SIGNATURES):
-        if any(marker in low for marker in _HTML_MARKERS) or status_code in _BLOCKING_STATUS:
+        if any(marker in low for marker in _HTML_MARKERS) or status_code in blocking:
             return True
     return is_blocked_source(source) and is_network_failure(low)
+
+
+def status_code_from_text(text: str | None) -> int | None:
+    """Recover an HTTP status from free text like "... (status 403)" or "HTTP 503".
+
+    Returns ``None`` when the text carries no recognisable status; the pattern is
+    deliberately narrow so "HTTPStatusError: 401" stays ``None``. Stdlib only.
+    """
+    match = _STATUS_RE.search(text or "")
+    return int(match.group(1)) if match else None

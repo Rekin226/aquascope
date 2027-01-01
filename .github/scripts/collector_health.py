@@ -368,13 +368,27 @@ def _call_with_timeout(fn, seconds: int):
 
 
 def _status_code(exc: BaseException) -> int | None:
-    """Best-effort HTTP status: ``exc.status_code`` or ``exc.response.status_code``."""
-    code = getattr(exc, "status_code", None)
-    if isinstance(code, int):
-        return code
-    response = getattr(exc, "response", None)
-    code = getattr(response, "status_code", None)
-    return code if isinstance(code, int) else None
+    """Best-effort HTTP status, following the ``__cause__`` chain.
+
+    Reads ``exc.status_code`` then ``exc.response.status_code`` on the raised
+    exception, then the same two attributes on each linked cause. A collector
+    that re-raises an httpx error as a plain ``RuntimeError`` leaves the status
+    on the cause, so following the chain still finds it; an error carrying no
+    status anywhere reports ``None``.
+    """
+    current: BaseException | None = exc
+    for _ in range(5):
+        if current is None:
+            return None
+        code = getattr(current, "status_code", None)
+        if isinstance(code, int):
+            return code
+        response = getattr(current, "response", None)
+        code = getattr(response, "status_code", None)
+        if isinstance(code, int):
+            return code
+        current = getattr(current, "__cause__", None)
+    return None
 
 
 def run_probe(source: str, probe: Probe, *, api_key: str | None = None) -> Outcome:

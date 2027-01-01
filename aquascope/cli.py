@@ -209,15 +209,17 @@ def cmd_collect(args: argparse.Namespace) -> None:
             kwargs["start_date"] = args.start_date
         if args.end_date:
             kwargs["end_date"] = args.end_date
-    if source == "wapor":
+    if source in ("wapor", "singapore_nea"):
         if args.bbox:
             try:
                 kwargs["bbox"] = _parse_bbox(args.bbox)
             except ValueError as exc:
                 logger.error("%s", exc)
                 sys.exit(1)
-        if args.variable:
+        if source == "wapor" and args.variable:
             kwargs["variable"] = args.variable
+        if source == "singapore_nea" and args.station_id:
+            kwargs["station_id"] = args.station_id
         if args.start_date:
             kwargs["start_date"] = args.start_date
         if args.end_date:
@@ -278,6 +280,13 @@ def cmd_collect(args: argparse.Namespace) -> None:
             kwargs["start"] = args.start_date
         if args.end_date:
             kwargs["end"] = args.end_date
+    if source == "ghana_gmet":
+        if args.station_id:
+            kwargs["station_id"] = args.station_id
+        if args.start_date:
+            kwargs["start_date"] = args.start_date
+        if args.end_date:
+            kwargs["end_date"] = args.end_date
     if source == "south_africa_dws":
         if not args.station:
             logger.error("South Africa DWS requires --station with a DWS gauge code, e.g. C1H001.")
@@ -307,7 +316,7 @@ def cmd_collect(args: argparse.Namespace) -> None:
             kwargs["parameter_type"] = args.parameter_type
     try:
         records = collector.collect(**kwargs)
-    except CollectorError as exc:
+    except (CollectorError, ValueError) as exc:
         logger.error("[%s] Collection failed: %s", source, exc)
         sys.exit(1)
 
@@ -5092,7 +5101,7 @@ def main() -> None:
     p_collect.add_argument(
         "--bbox",
         default=None,
-        help="Bounding box west,south,east,north (WaPOR), or min_lon, min_lat, max_lon, max_lat (USGS/UKEA)",
+        help="Bounding box west,south,east,north (WaPOR/Singapore NEA), or min_lon, min_lat, max_lon, max_lat (USGS/UKEA)",
     )
     p_collect.add_argument(
         "--mode", default=None, help="Collector mode (openmeteo: weather/forecast/flood; grdc: in_situ/satellite)"
@@ -5108,12 +5117,12 @@ def main() -> None:
     p_collect.add_argument(
         "--start-date",
         default=None,
-        help="Start date YYYY-MM-DD (openmeteo/copernicus/UKEA/BOM/South Africa DWS)",
+        help="Start date YYYY-MM-DD (openmeteo/copernicus/UKEA/BOM/South Africa DWS/Ghana GMet/Singapore NEA)",
     )
     p_collect.add_argument(
         "--end-date",
         default=None,
-        help="End date YYYY-MM-DD (openmeteo/copernicus/UKEA/BOM/South Africa DWS)",
+        help="End date YYYY-MM-DD (openmeteo/copernicus/UKEA/BOM/South Africa DWS/Ghana GMet/Singapore NEA)",
     )
     p_collect.add_argument("--start-year", type=int, default=2000, help="Start year (AQUASTAT)")
     p_collect.add_argument("--end-year", type=int, default=2023, help="End year (AQUASTAT)")
@@ -5127,7 +5136,11 @@ def main() -> None:
         default=None,
         help="Station UUID/SUID (PEGELONLINE/UKEA), AWRC number (BOM), or DWS gauge code",
     )
-    p_collect.add_argument("--station-id", default=None, help="USGS monitoring station identifier")
+    p_collect.add_argument(
+        "--station-id",
+        default=None,
+        help="USGS station identifier, Ghana GMet WIGOS ID or Singapore NEA gauge ID",
+    )
     p_collect.add_argument("--parameter", default=None, help="USGS parameter code, e.g. 00060 for discharge")
     p_collect.add_argument("--state-code", default=None, help="USGS state code filter, e.g. MD")
     p_collect.add_argument("--county-code", default=None, help="USGS county code filter")

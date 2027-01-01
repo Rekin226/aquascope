@@ -66,7 +66,8 @@ def flow_duration_curve(
     clean = discharge.dropna().values
     sorted_q = np.sort(clean)[::-1]
     n = len(sorted_q)
-    exceedance = np.arange(1, n + 1) / n * 100
+    # Scale ranks before dividing so exact matches like 29/100 stay at 29%.
+    exceedance = np.arange(1, n + 1, dtype=float) * 100 / n
 
     pct_map: dict[float, float] = {}
     for p in percentiles:

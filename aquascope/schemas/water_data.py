@@ -38,6 +38,7 @@ class DataSource(str, Enum):
     TAIWAN_WRA_IOT = "taiwan_wra_iot"
     TAIWAN_DATAGOV = "taiwan_datagov"
     INDIA_WRIS = "india_wris"
+    SINGAPORE_NEA = "singapore_nea"
     HUBEAU = "france_hubeau"
     UK_EA = "uk_ea"
     GRDC = "grdc"

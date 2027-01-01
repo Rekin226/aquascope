@@ -235,6 +235,7 @@ PROBES: dict[str, Probe] = {
         informational=True,
         note="the WRIS host is often unreachable from non-Indian runners",
     ),
+    "singapore_nea": Probe(kwargs={}, note="latest five-minute rainfall at Singapore NEA gauges"),
     # --- Oceania -------------------------------------------------------------
     "bom": Probe(
         # The daily series lags the clock, so ask for a week rather than a day.

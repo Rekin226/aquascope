@@ -91,6 +91,7 @@ _REGION_ORDER = [
     "Japan",
     "South Korea",
     "India",
+    "Singapore",
     "South Africa",
     "Africa & Near East",
 ]
@@ -315,6 +316,23 @@ def _source_form(source_key: str, ctor: dict, fetch: dict) -> None:  # noqa: C90
             }[v],
         )
         fetch["limit"] = st.slider("Max records", 100, 5_000, 1_000, step=100)
+
+    elif source_key == "singapore_nea":
+        st.caption(
+            "NEA Rainfall across Singapore via data.gov.sg · "
+            "[Singapore Open Data Licence](https://data.gov.sg/open-data-licence). "
+            "Leave both dates blank for the latest five-minute totals. A day takes up to 12 requests."
+        )
+        station = st.text_input("Gauge ID (optional)", placeholder="S218")
+        if station.strip():
+            fetch["station_id"] = station.strip()
+        c1, c2 = st.columns(2)
+        start = c1.date_input("Start date (Singapore)", value=None, key="nea_start")
+        end = c2.date_input("End date (Singapore)", value=None, key="nea_end")
+        if start:
+            fetch["start_date"] = str(start)
+        if end:
+            fetch["end_date"] = str(end)
 
     elif source_key == "taiwan_cwa":
         st.caption("CWA climate stations via the CODIS archive. No API key needed; history reaches back decades.")

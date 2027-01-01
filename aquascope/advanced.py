@@ -357,7 +357,7 @@ def change_points(
            "change_pct": _pct(float(after.mean()), float(before.mean()))}
     out["pettitt"] = pet
     mk = mann_kendall(x, alpha=alpha)
-    ss = sens_slope(x)
+    ss = sens_slope(x, years=annual.index.to_numpy())
     mean = float(np.mean(x))
     out["mann_kendall"] = {"trend": mk.trend, "p_value": _clean(mk.p_value), "tau": _clean(mk.tau),
                            "significant": bool(mk.p_value < alpha), "sen_slope_per_year": _clean(ss.slope),

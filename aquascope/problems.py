@@ -134,7 +134,7 @@ def _temperature_trend(t_monthly: pd.Series) -> dict[str, Any] | None:
         from aquascope.analysis.trends import mann_kendall, sens_slope
 
         mk = mann_kendall(annual.to_numpy())
-        slope = sens_slope(annual.to_numpy())
+        slope = sens_slope(annual.to_numpy(), years=annual.index.year.to_numpy())
     except Exception as exc:  # noqa: BLE001
         logger.info("temperature trend skipped: %s", exc)
         return None

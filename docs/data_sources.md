@@ -1,6 +1,6 @@
 # Data Sources
 
-AquaScope ships **39 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
+AquaScope ships **40 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
 
 Most sources emit point observations and share the unified `water_data` schema (`WaterQualitySample`, `WaterLevelReading`, `ReservoirStatus`). Three aggregate/gridded sources use purpose-built record types that match their data shape: **FAO AQUASTAT** returns country-level `AquastatRecord`, **UN SDG 6** returns `SDG6Indicator`, and **FAO WaPOR** returns gridded `WaPORObservation`.
 
@@ -83,6 +83,7 @@ To request a new source, open an [issue](https://github.com/Rekin226/aquascope/i
 | [Ireland OPW](https://waterlevel.ie) | `ireland_opw` | Ireland | River / lake water level (15-min resolution) | GeoJSON / CSV | ✅ |
 | [Environment Agency (England)](https://environment.data.gov.uk) | `uk_ea` | England (UK) | River and groundwater levels, river flow, rainfall data | REST | ✅ |
 | [BOM Water Data Online](http://www.bom.gov.au/waterdata/) | `bom` | Australia | Streamflow, water level, storage, groundwater level | KISTERS WISKI (KiWIS) | ✅ |
+| [Ghana GMet WIS2](https://wis2.meteo.gov.gh/oapi/) | `ghana_gmet` | Ghana | Hourly station precipitation | OGC API / GeoJSON | ✅ |
 | [South Africa DWS](https://www.dws.gov.za/Hydrology/) | `south_africa_dws` | South Africa | Verified river discharge, water level | HTML / text | ✅ |
 | [Colorado DWR/CDSS](https://dwr.state.co.us/Rest/GET/Help) | `colorado_cdss` | Colorado, USA | State telemetry streamflow observations | REST | ✅ |
 
@@ -157,14 +158,14 @@ Notes, checked on 2026-10-22:
 ## Regional source survey · Ghana
 
 Checked 31 December 2026 UTC for [#446](https://github.com/Rekin226/aquascope/issues/446).
-These are leads for collectors. The public pages checked below did not establish
+The public pages checked below did not establish
 a downloadable Ghanaian river stage or discharge series.
 
 | Agency in Ghana | Observations | Access checked | Reuse |
 | --- | --- | --- | --- |
 | [Ghana Hydrological Authority](https://hydro.gov.gh/hydrology/) | River levels and streamflow | The Hydrology Unit and [services page](https://hydro.gov.gh/our-services/) describe monitoring. No public observation endpoint found there. | Key requirements and redistribution terms unknown. |
 | [Water Resources Commission](https://wrc.gov.gh/ova_sev/data-collect-coalate-disseminate-data/) | Water quality | [Request form for non-staff](https://wrc.gov.gh/ova_doc/water-quality-data-request-form/). The download is a form. No public API found on these pages. | [Page 2 of the form](https://wrc.gov.gh/wp-content/uploads/2025/07/Water-Quality-Data-Request-Form.pdf#page=2) requires prior written consent to modify or redistribute the requested data. |
-| [Ghana Meteorological Agency](https://wis2.meteo.gov.gh/oapi/collections?f=html) | Hourly precipitation at fixed land stations | WIS2 SYNOP, GeoJSON, no account or key needed for the call below. [Collector request #922](https://github.com/Rekin226/aquascope/issues/922). | [Dataset metadata](https://wis2.meteo.gov.gh/oapi/collections/discovery-metadata/items/urn%3Awmo%3Amd%3Agh-gmet%3Acore.surface-based-observations.synop?f=json) marks this collection as core. The [WMO Unified Data Policy](https://public.wmo.int/wmo-unified-data-policy) allows use, reuse and sharing of core data without charge or conditions. |
+| [Ghana Meteorological Agency](https://wis2.meteo.gov.gh/oapi/collections?f=html) | Hourly precipitation at fixed land stations | WIS2 SYNOP, GeoJSON, no account or key needed for the call below. [GMet collector](#ghana-gmet-hourly-precipitation). | [Dataset metadata](https://wis2.meteo.gov.gh/oapi/collections/discovery-metadata/items/urn%3Awmo%3Amd%3Agh-gmet%3Acore.surface-based-observations.synop?f=json) marks this collection as core. The [WMO Unified Data Policy](https://public.wmo.int/wmo-unified-data-policy) allows use, reuse and sharing of core data without charge or conditions. |
 
 To check recent precipitation, request five observations from the [GMet API](https://wis2.meteo.gov.gh/oapi/openapi?f=json).
 
@@ -198,6 +199,7 @@ leave missing hours unknown. The feed can change as reports arrive.
 | Hub'Eau | No | Open access |
 | PEGELONLINE | No | Open access |
 | Japan MLIT / Korea WAMIS | No | Open access; Japan MLIT is not read because its robots.txt disallows the data path |
+| Ghana GMet | No | WIS2 core SYNOP precipitation |
 | South Africa DWS | No | Open access; provider backend availability varies |
 | CAMELS-CL | No | Open access |
 | CAMELS-BR | No | Open access via Zenodo |
@@ -213,6 +215,38 @@ leave missing hours unknown. The feed can change as reports arrive.
 ## Adding a new source
 
 Want to add your country's water data? See the contributor guide: [adding a data source](guides/adding_data_source.md).
+
+## Ghana GMet hourly precipitation
+
+`GhanaGMetCollector` reads recent hourly precipitation from the Ghana Meteorological
+Agency's [WIS2 SYNOP feed](https://wis2.meteo.gov.gh/oapi/openapi?f=json). No key
+is needed. Filter by WIGOS station ID and inclusive UTC **report dates**. Either
+date can be omitted. Older reports can drop out of the feed.
+
+```python
+from aquascope.collectors import GhanaGMetCollector
+
+rows = GhanaGMetCollector().collect(station_id="0-288-0-65464")
+for row in rows:
+    print(row.sample_datetime, row.value, row.unit, row.remark)
+```
+
+```bash
+aquascope collect --source ghana_gmet --station-id 0-288-0-65464
+```
+
+Each `ClimateReading` records `rainfall_mm` in mm of water equivalent (1 kg/m²
+equals 1 mm). `sample_datetime` is the UTC end of the hour. The original
+`phenomenonTime` interval is in `remark`. For a day's rainfall, include the
+hour **ending at the next midnight** and exclude the report at the day's opening
+midnight. Request the next report date too. Count distinct intervals before
+summing. A missing hour stays missing, even if every observed value was zero.
+
+The collector caches pages for an hour and requests at most five pages of
+1,000 features each. If that cannot cover the result, narrow the query by date
+or station. The Ghana survey above links the
+dataset's core designation and the WMO policy. Suggested credit is “Ghana
+Meteorological Agency, WIS2 gh-gmet core SYNOP” with the retrieval date.
 
 ## South Africa DWS Verified Hydrology
 

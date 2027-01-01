@@ -19,6 +19,14 @@ def test_percentiles_match_exact_exceedance_points(percentile, expected):
     assert result.percentiles[percentile] == result.discharge[point]
 
 
+def test_q29_selects_the_exact_rank_but_not_the_next_float():
+    above = np.nextafter(29.0, np.inf)
+    result = flow_duration_curve(pd.Series(np.arange(1.0, 101.0)), percentiles=[29, above])
+
+    assert result.percentiles == {29: 72, above: 71}
+    assert result.exceedance[28] == 29
+
+
 def test_percentiles_retain_stepwise_selection_between_points():
     result = flow_duration_curve(pd.Series(np.arange(1.0, 21.0)), percentiles=[0, 6, 99, 100])
 

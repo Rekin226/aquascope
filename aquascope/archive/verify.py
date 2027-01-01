@@ -60,10 +60,15 @@ __all__ = [
     "TRACK_DAYS",
     "TRACK_LEADS",
     "TRUST_BANDS",
+    "beats_persistence",
+    "baseline_pairs",
     "by_gauge",
+    "climatology",
     "crps_from_quantiles",
     "observations",
     "pair",
+    "persistence",
+    "read_records",
     "read_archive",
     "run",
     "score",
@@ -88,6 +93,14 @@ THRESHOLD = "gauge_q2"
 VARIANTS: dict[str, str] = {"raw": "", "corrected": "_c"}
 KEYS = ["source", "station_id", "valid_date"]
 ALL_MONTHS = "all"
+#: The naive forecasts a model is compared with.
+BASELINES = ("persistence", "climatology")
+#: Climatology uses the days within this many of the valid date's calendar day (a 15 day window) ...
+CLIM_HALF_WINDOW = 7
+#: ... and needs values from at least this many years.
+CLIM_MIN_YEARS = 10
+SKILL_COLUMNS = [c for b in BASELINES for c in (f"n_skill_{b}", f"skill_vs_{b}", f"n_crps_skill_{b}",
+                                                f"crps_skill_vs_{b}")]
 GAUGE_TABLE = "forecast_skill_gauges.parquet"
 #: A gauge's track record covers the newest this many days of valid dates in the record.
 TRACK_DAYS = 30
@@ -107,7 +120,7 @@ UNKNOWN = "unknown"
 GAUGE_COLUMNS = ["source", "station_id", "river_id", "lat", "lon", "model", "variant", "lead_min", "lead_max",
                  "window_days", "n_pairs", "first_valid", "last_valid", "enough_pairs", "median_abs_log10_error",
                  "factor", "median_log10_error", "crps_log10", "n_threshold", "hits", "misses", "false_alarms",
-                 "trust"]
+                 "trust", *SKILL_COLUMNS]
 
 METHOD = {
     "pairing": "issued rows joined to the gauge's value on the same source, station and valid date, from the "
@@ -189,6 +202,165 @@ def pair(issued: pd.DataFrame, obs: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def _baseline_frame(issued: pd.DataFrame, model: str, values: np.ndarray) -> pd.DataFrame:
+    """A point forecast shaped like the issued rows (same index and keys), every statistic equal to ``values``."""
+    keep = [c for c in ("issue_date", *KEYS, "lead_day", THRESHOLD) if c in issued]
+    out = issued[keep].copy()
+    out["model"] = model
+    for col in (POINT, *(c for _, c in QUANTILES)):
+        out[col] = values
+    return out
+
+
+def persistence(issued: pd.DataFrame, obs: pd.DataFrame) -> pd.DataFrame:
+    """The last observed flow on or before each row's issue date, held for every lead day.
+
+    ``obs`` is what :func:`observations` returns. One row per issued row, NaN where there is no such value.
+    The value is also dated before the valid date: a late model run can have a valid date on or before the
+    issue date, and persistence must never be given the value it is scored against.
+    """
+    values = np.full(len(issued), np.nan)
+    if len(issued) and obs is not None and len(obs):
+        series = {key: g.dropna(subset=["observed"]).sort_values("valid_date")
+                  for key, g in obs.groupby(["source", "station_id"])}
+        issue = issued["issue_date"].astype(str).str[:10].to_numpy()
+        valid = issued["valid_date"].astype(str).str[:10].to_numpy()
+        keys = zip(issued["source"], issued["station_id"].astype(str))
+        for i, key in enumerate(keys):
+            g = series.get(key)
+            if g is None:
+                continue
+            days = g["valid_date"].to_numpy(str)
+            end = min(np.searchsorted(days, issue[i], side="right"), np.searchsorted(days, valid[i], side="left"))
+            if end:
+                values[i] = g["observed"].iloc[end - 1]
+    return _baseline_frame(issued, "persistence", values)
+
+
+def climatology(issued: pd.DataFrame, record: dict[tuple[str, str], pd.Series]) -> pd.DataFrame:
+    """The gauge's median flow around the valid date's calendar day, from its own record.
+
+    ``record`` maps (source, station_id) to a daily discharge series with a date index. Only values dated before
+    the issue date are used, within :data:`CLIM_HALF_WINDOW` days of the calendar day, and at least
+    :data:`CLIM_MIN_YEARS` years must contribute, otherwise the value is NaN.
+    """
+    values = np.full(len(issued), np.nan)
+    records: dict[tuple[str, str], tuple[np.ndarray, ...] | None] = {}
+    windows: dict[tuple[tuple[str, str], int], tuple[np.ndarray, ...]] = {}
+    medians: dict[tuple[tuple[str, str], int, int], float] = {}
+    if len(issued):
+        keys = zip(issued["source"], issued["station_id"].astype(str),
+                   issued["issue_date"].astype(str).str[:10], issued["valid_date"].astype(str).str[:10])
+        for i, (source, sid, issue, valid) in enumerate(keys):
+            key = (source, sid)
+            if key not in records:
+                series = record.get(key)
+                records[key] = None if series is None else _prepare_record(series)
+            if records[key] is None:
+                continue
+            # Both calendar days are placed in a leap year: 29 February has a place and leap years do not shift.
+            target = pd.Timestamp(valid).replace(year=2000).day_of_year
+            if (key, target) not in windows:
+                windows[key, target] = _window_values(records[key], target)
+            days, flows, seasons = windows[key, target]
+            end = int(np.searchsorted(days, np.datetime64(issue)))  # values dated before the issue date
+            if (key, target, end) not in medians:
+                enough = len(np.unique(seasons[:end])) >= CLIM_MIN_YEARS
+                medians[key, target, end] = float(np.median(flows[:end])) if enough else float("nan")
+            values[i] = medians[key, target, end]
+    return _baseline_frame(issued, "climatology", values)
+
+
+def _prepare_record(series: pd.Series) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """A record's finite values in date order, with each date's calendar day and year."""
+    index = pd.DatetimeIndex(series.index)
+    if index.tz is not None:
+        index = index.tz_localize(None)
+    flows = pd.to_numeric(series.to_numpy(), errors="coerce").astype(float)
+    order = np.argsort(index.values, kind="stable")
+    order = order[np.isfinite(flows[order])]
+    index, flows = index[order], flows[order]
+    leap = pd.to_datetime({"year": np.full(len(index), 2000), "month": index.month, "day": index.day})
+    return index.values, flows, leap.dt.day_of_year.to_numpy(), index.year.to_numpy()
+
+
+def _window_values(record: tuple[np.ndarray, ...], target: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The dates, flows and seasons within the window around calendar day ``target``."""
+    days, flows, doy, year = record
+    diff = doy - target
+    near = np.minimum(np.abs(diff), 366 - np.abs(diff)) <= CLIM_HALF_WINDOW
+    # A window over New Year counts as one season, not two years.
+    season = year + np.where(diff > 183, 1, 0) - np.where(diff < -183, 1, 0)
+    return days[near], flows[near], season[near]
+
+
+def read_records(keys: list[tuple[str, str]], fetch: Callable[[str, str], pd.Series | None], *,
+                 workers: int = 8, deadline: float | None = None) -> dict[tuple[str, str], pd.Series]:
+    """``fetch(source, station_id)`` for every key in parallel; a gauge with no record, or not read by
+    ``deadline`` (``time.monotonic()``), is left out."""
+    got, _ = _fetch_within(lambda key: fetch(*key), keys, workers=workers, deadline=deadline)
+    return {key: series for key, series in zip(keys, got) if series is not None}
+
+
+def baseline_pairs(pairs: pd.DataFrame) -> pd.DataFrame:
+    """The baselines as pairs of their own (``model`` = ``persistence`` / ``climatology``), so they are scored and
+    grouped like a forecast. ``pairs`` carries each baseline's value in a column of its name.
+
+    One pair per gauge, issue date, valid date and lead day that any model was scored on. Raw only, and with no
+    skill columns of their own.
+    """
+    if pairs is None or pairs.empty:
+        return pd.DataFrame()
+    keys = ["source", "station_id", "issue_date", "valid_date", "lead_day"]
+    # Only where a forecast could be scored: a baseline never stands alone.
+    value = pd.to_numeric(pairs[POINT], errors="coerce").to_numpy(float, na_value=np.nan)
+    usable = pairs[_positive_finite(value)]
+    once = usable.sort_values([*keys, "model"], kind="stable").drop_duplicates(keys)
+    parts = []
+    for name in BASELINES:
+        if name not in once:
+            continue
+        part = once[once[name].notna()].drop(columns=[c for c in once if c.endswith("_c") or c in BASELINES])
+        values = once.loc[part.index, name]
+        part = part.assign(model=name, **{c: values for c in (POINT, *(q for _, q in QUANTILES))})
+        parts.append(part)
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+
+
+def _skill(model_error: float, baseline_error: float, n: int, min_pairs: int) -> float | None:
+    """``1 - model / baseline``; None below the pair floor or when the baseline's error is zero."""
+    if n < min_pairs or not baseline_error > 0:
+        return None
+    return round(float(1 - model_error / baseline_error), 4)
+
+
+def _skill_row(abs_err: np.ndarray, crps: np.ndarray, base: dict[str, np.ndarray],
+               min_pairs: int) -> dict[str, Any]:
+    """The skill columns. ``base`` holds each baseline's absolute log10 error per pair (NaN where it has none);
+    model and baseline are always reduced over the same pairs. A point forecast's CRPS is its absolute error."""
+    row: dict[str, Any] = {}
+    for name in BASELINES:
+        err = base[name]
+        ok = np.isfinite(err)
+        both = ok & np.isfinite(crps)
+        n, n_crps = int(ok.sum()), int(both.sum())
+        row[f"n_skill_{name}"], row[f"n_crps_skill_{name}"] = n, n_crps
+        row[f"skill_vs_{name}"] = _skill(np.median(abs_err[ok]), np.median(err[ok]), n, min_pairs) if n else None
+        row[f"crps_skill_vs_{name}"] = (_skill(crps[both].mean(), err[both].mean(), n_crps, min_pairs)
+                                        if n_crps else None)
+    return row
+
+
+def _baseline_error(pairs: pd.DataFrame, name: str, obs: np.ndarray) -> np.ndarray:
+    """|log10(baseline) - log10(observed)| per pair, NaN where the pairs carry no usable baseline."""
+    out = np.full(len(obs), np.nan)
+    if name in pairs:
+        value = pd.to_numeric(pairs[name], errors="coerce").to_numpy(float, na_value=np.nan)
+        ok = _positive_finite(value) & _positive_finite(obs)
+        out[ok] = np.abs(np.log10(value[ok]) - np.log10(obs[ok]))
+    return out
+
+
 def _ratio(num: int, den: int) -> float | None:
     return round(num / den, 4) if den else None
 
@@ -212,6 +384,7 @@ def _score_group(g: pd.DataFrame, suffix: str, min_pairs: int) -> dict[str, Any]
         "median_abs_log10_error": round(med_abs, 4), "factor": round(10 ** med_abs, 3),
         "median_log10_error": round(float(np.median(err)), 4),
     }
+    crps_all = np.full(n, np.nan)
     cols = [c + suffix for _, c in QUANTILES]
     if all(c in g for c in cols):
         qv = g[cols].apply(pd.to_numeric, errors="coerce").to_numpy(float, na_value=np.nan)
@@ -219,6 +392,7 @@ def _score_group(g: pd.DataFrame, suffix: str, min_pairs: int) -> dict[str, Any]
         if qok.any():
             crps = crps_from_quantiles(np.log10(qv[qok]), [lv for lv, _ in QUANTILES],
                                        np.log10(obs[qok]))
+            crps_all[qok] = crps
             row["crps_log10"], row["n_crps"] = round(float(crps.mean()), 4), int(qok.sum())
     row.setdefault("crps_log10", None)
     row.setdefault("n_crps", 0)
@@ -230,6 +404,7 @@ def _score_group(g: pd.DataFrame, suffix: str, min_pairs: int) -> dict[str, Any]
     row.update({"n_threshold": int(tok.sum()), "hits": hits, "misses": misses, "false_alarms": false_alarms,
                 "correct_negatives": quiet, "hit_rate": _ratio(hits, hits + misses),
                 "false_alarm_ratio": _ratio(false_alarms, hits + false_alarms)})
+    row.update(_skill_row(np.abs(err), crps_all, {b: _baseline_error(g, b, obs) for b in BASELINES}, min_pairs))
     return row
 
 
@@ -303,6 +478,8 @@ def _long_errors(pairs: pd.DataFrame) -> pd.DataFrame:
         part["err"], part["abs_err"], part["crps"] = err, np.abs(err), crps
         part["in_thr"], part["hit"] = tok.astype(int), (o_ev & f_ev).astype(int)
         part["miss"], part["fa"] = (o_ev & ~f_ev).astype(int), (~o_ev & f_ev & tok).astype(int)
+        for name in BASELINES:
+            part[f"err_{name}"] = _baseline_error(pairs, name, obs)[ok]
         parts.append(part)
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
@@ -338,6 +515,11 @@ def by_gauge(pairs: pd.DataFrame, *, days: int = TRACK_DAYS, windows: Iterable[t
             median_abs_log10_error=("abs_err", "median"), median_log10_error=("err", "median"),
             crps_log10=("crps", "mean"), n_threshold=("in_thr", "sum"), hits=("hit", "sum"),
             misses=("miss", "sum"), false_alarms=("fa", "sum")).reset_index()
+        # Same groups in the same (sorted) order as the aggregation above.
+        skills = [_skill_row(g["abs_err"].to_numpy(float), g["crps"].to_numpy(float),
+                             {b: g[f"err_{b}"].to_numpy(float) for b in BASELINES}, int(min_pairs))
+                  for _, g in w.groupby(keys, sort=True)]
+        agg = pd.concat([agg, pd.DataFrame(skills)], axis=1)
         agg["lead_min"], agg["lead_max"] = int(lo), int(hi)
         frames.append(agg)
     if not frames:
@@ -389,7 +571,8 @@ def summary(table: pd.DataFrame, *, min_pairs: int = MIN_PAIRS, inputs: dict[str
     }
     if table is None or table.empty:
         return doc
-    pooled = table[table["month"] == ALL_MONTHS]
+    # The digest is about the forecasts: the baselines' own rows stay in the tables.
+    pooled = table[(table["month"] == ALL_MONTHS) & ~table["model"].isin(BASELINES)]
     for model in sorted(pooled["model"].unique()):
         doc["pairs"][model] = {}
         doc["by_lead"][model] = {}
@@ -405,6 +588,23 @@ def summary(table: pd.DataFrame, *, min_pairs: int = MIN_PAIRS, inputs: dict[str
                 r = head.iloc[0].to_dict()
                 doc["headline"].append({k: _plain(v) for k, v in r.items()})
     return doc
+
+
+def beats_persistence(gauges: pd.DataFrame) -> dict[str, Any]:
+    """The share of gauges where each model beats persistence, by model, variant and lead window.
+
+    ``gauges`` is what :func:`by_gauge` returns. A gauge counts when it has a skill score (at least the pair floor),
+    and beats persistence when that score is above zero, so a tie does not. Windows are keyed ``"1-3"``.
+    """
+    out: dict[str, Any] = {}
+    if gauges is None or gauges.empty:
+        return out
+    scored = gauges.dropna(subset=["skill_vs_persistence"])
+    for (model, variant, lo, hi), g in scored.groupby(["model", "variant", "lead_min", "lead_max"], sort=True):
+        beat = int((g["skill_vs_persistence"].astype(float) > 0).sum())
+        out.setdefault(model, {}).setdefault(variant, {})[f"{int(lo)}-{int(hi)}"] = {
+            "n_gauges": int(len(g)), "n_beat": beat, "share": round(beat / len(g), 4)}
+    return out
 
 
 # ── reading the Archive ─────────────────────────────────────────────────────
@@ -526,26 +726,49 @@ def read_positions(archive: str | Path | None = None, *, repo_id: str = DEFAULT_
 def run(out: str | Path, *, archive: str | Path | None = None, repo_id: str = DEFAULT_REPO,
         since: date | None = None, until: date | None = None, days: int | None = None,
         min_pairs: int = MIN_PAIRS, manifest: dict[str, Any] | None = None, overlay: str | Path | None = None,
-        budget_s: float | None = None) -> dict[str, Any]:
+        budget_s: float | None = None,
+        fetch_record: Callable[[str, str], pd.Series | None] | None = None) -> dict[str, Any]:
     """Read, pair, score and write ``<out>/verify/forecast_skill.parquet``, ``forecast_skill_gauges.parquet``
     (:func:`by_gauge`), ``summary.json`` and ``manifest.json``; returns the summary. ``manifest``,
-    ``overlay`` and ``budget_s`` go to :func:`read_archive`."""
+    ``overlay`` and ``budget_s`` go to :func:`read_archive`.
+
+    ``fetch_record(source, station_id)`` returns a gauge's daily discharge record for climatology. Reading the
+    Hub it defaults to the Archive mirror; with a local ``archive`` and none given, climatology is left empty.
+    Records not read within 80% of ``budget_s`` are left out and counted in ``inputs["records"]``."""
     started = time.monotonic()
     issued, status, meta = read_archive(archive, repo_id=repo_id, since=since, until=until, days=days,
                                         manifest=manifest, overlay=overlay, budget_s=budget_s)
-    pairs = pair(issued, observations(status))
-    table = score(pairs, min_pairs=min_pairs)
+    obs = observations(status)
+    pairs = pair(issued, obs)
+    if len(pairs):
+        pairs["persistence"] = persistence(pairs, obs)[POINT]
+        if fetch_record is None and archive is None:
+            from aquascope.archive.observations import fetch_archived_series
+
+            def fetch_record(source: str, station_id: str) -> pd.Series | None:
+                return fetch_archived_series(source, station_id, "discharge")
+
+        if fetch_record is not None:
+            keys = sorted(set(zip(pairs["source"], pairs["station_id"].astype(str))))
+            deadline = None if budget_s is None else started + 0.8 * budget_s
+            records = read_records(keys, fetch_record, deadline=deadline)
+            meta["records"] = {"wanted": len(keys), "read": len(records)}
+            pairs["climatology"] = climatology(pairs, records)[POINT]
+    scored = pd.concat([pairs, baseline_pairs(pairs)], ignore_index=True) if len(pairs) else pairs
+    table = score(scored, min_pairs=min_pairs)
     # Positions: the job's own reaches file first, then the archive; skipped once the time budget is spent.
     local = Path(overlay) if overlay and (Path(overlay) / "forecasts" / "reaches.parquet").exists() else None
     late = budget_s is not None and time.monotonic() - started > budget_s
     positions = None if (late and local is None) else read_positions(local or archive, repo_id=repo_id)
-    gauges = by_gauge(pairs, min_pairs=min_pairs, positions=positions)
+    gauges = by_gauge(scored, min_pairs=min_pairs, positions=positions)
     folder = Path(out) / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     table.to_parquet(folder / TABLE, index=False, compression="zstd")
     gauges.to_parquet(folder / GAUGE_TABLE, index=False, compression="zstd")
     doc = summary(table, min_pairs=min_pairs, inputs={**meta, "pairs": int(len(pairs))})
-    card = gauges[(gauges["lead_min"] == TRACK_LEADS[0]) & (gauges["lead_max"] == TRACK_LEADS[1])]
+    card = gauges[(gauges["lead_min"] == TRACK_LEADS[0]) & (gauges["lead_max"] == TRACK_LEADS[1])
+                  & ~gauges["model"].isin(BASELINES)]
+    doc["beats_persistence"] = beats_persistence(gauges)
     doc["gauges"] = {
         "file": f"{FOLDER}/{GAUGE_TABLE}", "window_days": TRACK_DAYS, "leads": list(TRACK_LEADS),
         "first_valid": _plain(card["first_valid"].min()) if len(card) else None,

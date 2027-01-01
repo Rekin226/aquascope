@@ -39,7 +39,7 @@ No installation; core Explorer workflows need no API key.
 
 ---
 
-AquaScope unifies **39 global water-data sources** behind one Python schema, then layers a full scientific computing stack on top, from **flood-frequency methods** to **FAO-56 crop water requirements**, wrapped in an AI engine that scores **27 research methodologies** against your dataset and auto-executes **26 analysis pipelines**. Regression checks include the CAMELS benchmark with 5,200+ tests across the project.
+AquaScope unifies **40 global water-data sources** behind one Python schema, then layers a full scientific computing stack on top, from **flood-frequency methods** to **FAO-56 crop water requirements**, wrapped in an AI engine that scores **27 research methodologies** against your dataset and auto-executes **26 analysis pipelines**. Regression checks include the CAMELS benchmark with 5,200+ tests across the project.
 The daily benchmark inputs are synthetic; flood benchmarks also use observed USGS annual peaks.
 See [validation scope](docs/validation_scope.md) for comparators and limitations.
 
@@ -136,6 +136,7 @@ from catalog health. Exports also work with [R, QGIS, DuckDB and Julia](docs/rea
 See the [executable Python quickstart](docs/getting_started.md) and
 [validation scope](docs/validation_scope.md) before using a flood result in a decision.
 
+<!-- mcp-name: io.github.Rekin226/aquascope -->
 Prefer an assistant? `pip install "aquascope[mcp]"` then `claude mcp add aquascope -- aquascope mcp` gives Claude (or any
 MCP client) `find_stations`, `get_timeseries`, `analyze_station` and `flood_frequency` over the same catalog and methods
 ([docs](docs/mcp.md)).
@@ -179,7 +180,7 @@ virtual environment first: `python3 -m venv .venv && source .venv/bin/activate`.
 - 🏞️ **Treat rivers as objects**: snap any point to its GEOGLOWS v2 river reach (about 6.8 million worldwide), read that reach's simulated daily flow since 1940 with return periods, flow-duration curve and monthly regime (labelled modelled), and trace it downstream to the sea with the gauges and dams it passes and the countries it crosses, and see whether dams upstream regulate it (Global Dam Watch), or list every reach that drains to it and the reaches to its outlet. `aquascope river snap|record|area|trace|dams|upstream|downstream`, the MCP tools, the Explorer's River tab, and the Studio's ungauged studies all use the same functions. For the New Zealand pilot, the River tab can also list SWOT satellite water levels with their observation dates and quality flags.
 - 🪜 **Grade the global models at a gauge**: GEOGLOWS v2, GloFAS, NWM v3 (US) and Google's Flood Hub reanalysis set against the gauge's own record, with KGE and its parts, bias, the error at the 2-, 10- and 100-year flows, a grade from A to D and one sentence on where they disagree. `aquascope evidence skill`, the MCP tool `model_skill`, the Explorer's Evidence tab and "Best model skill" map colouring, and a monthly CI table in the Archive; the Studio uses it to say which model to lean on near an ungauged site ([how the grades work](docs/evidence.md)).
 - 🔭 **Now and next**: where a gauge's flow sits today against normal for the date (the USGS and WMO HydroSOS classes, at least 10 years behind it), and the next 15 days from GEOGLOWS and GloFAS with return-period thresholds, corrected to the gauge's record by flow-duration quantile mapping with the hindcast skill of that correction. A daily workflow archives the forecasts as issued and scores them against the gauge, so each gauge's track record (how close the forecasts came over the last 30 days) shows on the river card, on Floods ahead and in the Evidence tab, and the MCP tool `forecast_skill` returns it ([forecast verification](docs/forecast-verification.md)); another classes the whole global forecast against each reach's return periods every day: the reaches expected to reach their 2-year flow in 15 days (`aquascope warnings`, the MCP tool `flood_warnings`, the Explorer's Floods ahead layer). `aquascope now`, the MCP tools, the Explorer's Now tab and its "Today vs normal" map colouring use the same functions.
-- 🗓️ **A monthly state of the rivers**: on the 3rd of each month a workflow places every Archive gauge's monthly mean flow against the same month in its other years (25 days a month, 10 years, HydroSOS classes), rolls it up per country and per BasinATLAS river basin, names the new monthly records and the gauges furthest from normal, and writes a print-ready HTML and Markdown bulletin with a map into the Archive. The summary is written by rules, not a model. `aquascope bulletin`, the MCP tool `status_bulletin` and the Explorer's Bulletin reader and "Last month's status" colouring use the same functions ([docs](docs/bulletin.md)).
+- 🗓️ **A monthly state of the rivers**: on the 3rd of each month a workflow places every Archive gauge's monthly mean flow against the same month in its other years (25 days a month, 10 years, HydroSOS classes), rolls it up per country and per BasinATLAS river basin, names the new monthly records and the gauges furthest from normal, and writes a print-ready HTML and Markdown bulletin with a map into the Archive. The summary is written by rules, not a model. `aquascope bulletin`, the MCP tool `status_bulletin` and the Explorer's Bulletin reader and "Last month's status" colouring use the same functions. Once a year, on 6 January, the same machinery writes the year as a whole (`python -m aquascope.bulletin build --year YYYY`): each gauge's annual mean against its other years, per country and basin, with the year's highest-flow day and longest low-flow spell ([docs](docs/bulletin.md)).
 - ⭐ **Watch a river**: star gauges, reaches and areas, and get what changed since you last looked: new data and the latest value, today's status class against the one then, the 15-day forecast against a threshold you set (a value or a return period) and new flood events nearby. `aquascope watch ID... --since DATE`, the MCP tool `watch_digest` and the Explorer's "Since you were here" panel use the same function, and a daily workflow writes an Atom feed per live gauge.
 - 📈 **Run hydrological analyses** — flood frequency (GEV / LP3 / Gumbel / non-stationary GEV, with separate EMA routines), baseflow separation, rating curves, 22 hydrological signatures.
 - 🌾 **Plan agricultural water** — FAO-56 Penman-Monteith ET₀, crop water requirements for 26 crops (olive, grape, citrus and winter wheat resolved by variety and canopy), irrigation scheduling, soil water balance with auto-irrigation.
@@ -201,7 +202,7 @@ For the full capability list see [docs/features.md](docs/features.md).
 | CMIP6 change factors through a calibrated GR4J, in one study | ✅ | — | — | — |
 | Baseflow separation (Lyne-Hollick, Eckhardt) | ✅ | — | — | — |
 | FAO-56 Penman-Monteith ET₀ + crop water | ✅ | — | — | — |
-| 39 unified data collectors | ✅ | — | — | per-source |
+| 40 unified data collectors | ✅ | — | — | per-source |
 | AI methodology recommender (OpenAI / Groq / HF / Ollama) | ✅ | — | — | — |
 | Interactive Streamlit dashboard | ✅ | — | — | — |
 | Free, MIT, Python-native | ✅ | partial | ✅ | varies |
@@ -275,7 +276,7 @@ print(sig.flashiness_index)    # Richards-Baker flashiness index
 
 22 signatures across magnitude, variability, timing, recession, and flashiness — see [docs/features.md](docs/features.md#hydrological-analysis).
 
-### 3. Collect data from any of the 39 sources
+### 3. Collect data from any of the 40 sources
 
 ```python
 from aquascope import find_stations
@@ -459,7 +460,7 @@ aquascope flood 230567275 --flow 954 --levee ring.geojson --crest 15.1   # a scr
 aquascope well --at 4.88 45.76 --rate 1000 --days 90   # Theis drawdown round a pumping well
 aquascope landuse --polygon '[[4.955,45.70],[4.97,45.70],[4.97,45.708],[4.955,45.708]]' --use residential_1_8 --rain 100
 
-# Interactive Streamlit dashboard — multipage workspace with 39 live sources,
+# Interactive Streamlit dashboard — multipage workspace with 40 live sources,
 # smart auto-insights, and fully interactive Plotly charts
 aquascope dashboard
 
@@ -473,11 +474,11 @@ Run `aquascope --help` for the full command list.
 
 ## 🌍 Data sources at a glance
 
-39 data collectors spanning five regions (highlights below, full list in the [docs](docs/data_sources.md)):
+40 data collectors spanning five regions (highlights below, full list in the [docs](docs/data_sources.md)):
 
 - 🌎 **Americas** — USGS (streamflow + WQ), NOAA NWPS (US streamflow), Colorado DWR/CDSS, Water Quality Portal (400+ agencies), Canada HYDAT, CAMELS-CL (Chile), CAMELS-BR, ANA Hidroweb and ANA RNQA annual water quality (Brazil)
 - 🌍 **Europe** — EU Water Framework Directive, Copernicus GloFAS, France Hub'Eau, Germany PEGELONLINE, England's Environment Agency, Ireland OPW, Greece Hydroscope (national archive) and OpenHi.net (live telemetry), Poland IMGW-PIB (daily archive from 1951 and the live network)
-- 🌍 **Africa** — South Africa DWS (verified discharge and water level)
+- 🌍 **Africa** — Ghana GMet (hourly precipitation), South Africa DWS (verified discharge and water level)
 - 🌏 **Asia-Pacific** — Taiwan MOENV / WRA / CWA / Civil IoT / DataGov, Korea WAMIS, India WRIS, Australia BOM
 - 🌐 **Global** — GEMStat (170 countries), UN SDG 6, OpenMeteo, FAO AQUASTAT, FAO WaPOR, GRDC (river discharge)
 
@@ -500,7 +501,7 @@ Full details, endpoints, and API-key requirements: [docs/data_sources.md](docs/d
 | Resource | What it covers |
 | :--- | :--- |
 | [Features](docs/features.md) | Full capability list — hydrology, agriculture, ML, spatial, I/O |
-| [Data sources](docs/data_sources.md) | All 39 sources, endpoints, API-key requirements |
+| [Data sources](docs/data_sources.md) | All 40 sources, endpoints, API-key requirements |
 | [Theory guide](docs/theory.md) | Equations, DOI citations, decision trees for every method |
 | [Methodology matrix](docs/methodology_matrix.md) | When to use which method |
 | [Architecture](docs/guides/architecture.md) | How AquaScope is structured internally |
@@ -626,6 +627,8 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
     </tr>
     <tr>
       <td align="center" valign="top" width="20%"><a href="https://github.com/NicoACloutier"><img src="https://avatars.githubusercontent.com/u/109252777?v=4&size=100" width="100px" height="100px" alt="Nicolas Antonio Cloutier"/><br /><sub><b>Nicolas Antonio Cloutier</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=NicoACloutier" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3ANicoACloutier" title="Bug reports">🐛</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/CalibratedGhosts"><img src="https://avatars.githubusercontent.com/u/261813947?v=4&size=100" width="100px" height="100px" alt="CalibratedGhosts"/><br /><sub><b>CalibratedGhosts</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=CalibratedGhosts" title="Documentation">📖</a> <a href="https://github.com/Rekin226/aquascope/commits?author=CalibratedGhosts" title="Code">💻</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/thsekopo-commits"><img src="https://avatars.githubusercontent.com/u/243990903?v=4&size=100" width="100px" height="100px" alt="theo sekopo"/><br /><sub><b>theo sekopo</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=thsekopo-commits" title="Documentation">📖</a></td>
     </tr>
   </tbody>
 </table>
@@ -647,8 +650,8 @@ If you use AquaScope in your research, please cite:
   author  = {Ouédraogo, Abdoul Rachid},
   year    = {2026},
   url     = {https://github.com/Rekin226/aquascope},
-  version = {1.7.0},
-  doi     = {10.5281/zenodo.25454086},
+  version = {1.8.0},
+  doi     = {10.5281/zenodo.25745093},
   license = {MIT}
 }
 ```
@@ -656,7 +659,7 @@ If you use AquaScope in your research, please cite:
 Machine-readable metadata lives in [CITATION.cff](CITATION.cff); GitHub's "Cite this
 repository" button renders it in APA and BibTeX. Every tagged release is archived on
 Zenodo; `10.5281/zenodo.21903143` is the concept DOI that always resolves to the latest
-version (v1.7.0 is [10.5281/zenodo.25454086](https://doi.org/10.5281/zenodo.25454086)).
+version (v1.8.0 is [10.5281/zenodo.25745093](https://doi.org/10.5281/zenodo.25745093)).
 
 ## 📄 License
 

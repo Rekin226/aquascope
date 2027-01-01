@@ -684,6 +684,19 @@ def _source_form(source_key: str, ctor: dict, fetch: dict) -> None:  # noqa: C90
             except ValueError:
                 st.warning("Bounding box must be four comma-separated numbers.")
 
+    elif source_key == "ghana_gmet":
+        st.caption("Hourly rainfall. UTC report dates include the hour ending at midnight at the start of each day.")
+        station = st.text_input("WIGOS station ID (optional)", placeholder="e.g. 0-288-0-65464")
+        if station.strip():
+            fetch["station_id"] = station.strip()
+        c1, c2 = st.columns(2)
+        sd = c1.date_input("First report date (optional)", value=None, key="gmet_start")
+        ed = c2.date_input("Last report date (optional)", value=None, key="gmet_end")
+        if sd:
+            fetch["start_date"] = str(sd)
+        if ed:
+            fetch["end_date"] = str(ed)
+
     elif source_key == "south_africa_dws":
         st.caption(
             "DWS Verified Hydrology — daily mean discharge or point water level. "

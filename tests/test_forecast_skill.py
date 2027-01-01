@@ -153,3 +153,22 @@ def test_the_mcp_tool_is_registered_and_passes_through(monkeypatch):
     from aquascope.experimental import MCP_TOOLS
 
     assert "forecast_skill" in MCP_TOOLS
+
+
+def test_persistence_note_only_when_the_model_did_not_beat_it():
+    row = {**_row("glofas", "raw", 1.2, 40), "n_skill_persistence": 40}
+    note = "At 1 to 3 days ahead, today's flow did as well as or better than the forecast here."
+    for skill, said in ((-0.5, note), (0.0, note), (0.2, ""), (None, "")):
+        assert fs.persistence_note({**row, "skill_vs_persistence": skill}) == said
+    assert fs.persistence_note({**row, "skill_vs_persistence": -0.5, "n_skill_persistence": 29}) == ""
+    lost = {**row, "skill_vs_persistence": -0.5}
+    assert fs.track_lines([lost], variant="raw")["lines"][0]["text"].endswith(note)
+    out = fs.forecast_skill(lost["station_id"], source=lost["source"], gauges=pd.DataFrame([lost]),
+                            network=pd.DataFrame())
+    assert out["persistence"] == [f"GloFAS: {note}"]
+
+
+def test_baselines_are_never_ranked():
+    model = _row("glofas", "raw", 1.8, 40)
+    out = fs.rank_models([model, _row("persistence", "raw", 1.1, 40), _row("climatology", "raw", 1.2, 40)])
+    assert [r["model"] for r in out["ranked"]] == ["glofas"] and not out["not_enough"]

@@ -15,6 +15,12 @@ from aquascope import cli  # noqa: E402
 from aquascope.archive import verify as vf  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _no_record_downloads(monkeypatch):
+    """The scorecard reads gauge records from the Hub for climatology: tests must not."""
+    monkeypatch.setattr("aquascope.archive.observations.fetch_archived_series", lambda *a, **k: None)
+
+
 def _issued_row(model: str, sid: str, issue: str, valid: str, lead: int, mean: float, *, corrected: float | None,
                 q2: float | None = 100.0, spread: float = 1.0) -> dict:
     row = {"issue_date": issue, "source": "usgs", "station_id": sid, "model": model, "valid_date": valid,
@@ -463,3 +469,112 @@ def test_a_failed_scorecard_never_costs_the_issue(tmp_path, monkeypatch):
 
     monkeypatch.setattr(vf, "run", boom)
     assert fa.scorecard(tmp_path, {"issues": []}) == {"error": "RuntimeError: hub down"}
+
+
+# ── baselines (#896) ────────────────────────────────────────────────────────
+
+
+def test_persistence_never_sees_past_the_issue_date():
+    issued = pd.DataFrame([_issued_row("geoglows", "A", "2026-10-02", "2026-10-04", 2, 10.0, corrected=None)])
+    status = _status("2026-10-05", [("A", "2026-10-02", 7.0), ("A", "2026-10-03", 999.0),
+                                    ("A", "2026-10-04", 999.0)])
+    assert vf.persistence(issued, vf.observations(status))["mean"].tolist() == [7.0]
+
+
+def test_persistence_never_scores_an_observation_against_itself():
+    # A run started the day before the issue: the valid date is the issue date.
+    issued = pd.DataFrame([_issued_row("geoglows", "A", "2026-10-02", "2026-10-02", 1, 10.0, corrected=None)])
+    status = _status("2026-10-02", [("A", "2026-10-01", 7.0), ("A", "2026-10-02", 999.0)])
+    assert vf.persistence(issued, vf.observations(status))["mean"].tolist() == [7.0]
+
+
+def test_climatology_needs_ten_years():
+    issued = pd.DataFrame([_issued_row("geoglows", "A", "2026-12-30", "2026-12-31", 1, 10.0, corrected=None)])
+    days = [f"{y}-12-31" for y in range(2016, 2026)]
+    record = pd.Series(range(1, 11), index=pd.to_datetime(days))
+    assert vf.climatology(issued, {("usgs", "A"): record})["mean"].tolist() == [5.5]
+    assert vf.climatology(issued, {("usgs", "A"): record.iloc[1:]})["mean"].isna().all()
+
+
+def test_skill_uses_identical_pairs_and_the_pair_floor():
+    pairs = vf.pair(ISSUED, vf.observations(STATUS))
+    pairs["persistence"] = pairs["observed"] * 100  # baseline off by 2 decades, the raw model by 1
+    pairs.loc[pairs["station_id"] == "B", "persistence"] = float("nan")
+    row = _one(vf.score(pairs, min_pairs=1), "geoglows", "raw", 1)
+    assert row["n_pairs"] == 2 and row["n_skill_persistence"] == 1
+    assert row["skill_vs_persistence"] == pytest.approx(0.5)
+    gauges = vf.by_gauge(pairs, min_pairs=1, windows=[(1, 1)])
+    a = gauges[(gauges["station_id"] == "A") & (gauges["model"] == "geoglows") & (gauges["variant"] == "raw")]
+    assert a["skill_vs_persistence"].iloc[0] == pytest.approx(0.5)
+    below = _one(vf.score(pairs, min_pairs=2), "geoglows", "raw", 1)
+    assert pd.isna(below["skill_vs_persistence"])
+
+
+def test_beats_persistence_counts_only_scored_gauges_and_no_ties():
+    base = {"model": "glofas", "variant": "raw", "lead_min": 1, "lead_max": 3}
+    gauges = pd.DataFrame([{**base, "skill_vs_persistence": v} for v in (0.2, 0.0, -1.0, None)])
+    assert vf.beats_persistence(gauges) == {"glofas": {"raw": {"1-3": {"n_gauges": 3, "n_beat": 1,
+                                                                       "share": 0.3333}}}}
+    assert vf.beats_persistence(gauges.iloc[3:]) == {}
+
+
+def test_run_writes_beats_persistence_to_the_summary(tmp_path):
+    # The gauge falls from 20 to 10 overnight: persistence is off by 2, GloFAS is right, GEOGLOWS is off by 10.
+    archive = tmp_path / "arch"
+    for kind in ("issued", "status"):
+        (archive / "forecasts" / kind).mkdir(parents=True)
+    pd.DataFrame([
+        _issued_row("geoglows", "A", "2026-10-01", "2026-10-02", 1, 100.0, corrected=None),
+        _issued_row("glofas", "A", "2026-10-01", "2026-10-02", 1, 10.0, corrected=None),
+    ]).to_parquet(archive / "forecasts" / "issued" / "2026-10-01.parquet")
+    _status("2026-10-02", [("A", "2026-10-01", 20.0), ("A", "2026-10-02", 10.0)]).drop(columns="snapshot").to_parquet(
+        archive / "forecasts" / "status" / "2026-10-02.parquet")
+    vf.run(tmp_path / "out", archive=archive, min_pairs=1)
+    doc = json.loads((tmp_path / "out" / vf.FOLDER / vf.SUMMARY).read_text())
+    lost, won = {"n_gauges": 1, "n_beat": 0, "share": 0.0}, {"n_gauges": 1, "n_beat": 1, "share": 1.0}
+    assert doc["beats_persistence"] == {"geoglows": {"raw": {"1-1": lost, "1-3": lost}},
+                                        "glofas": {"raw": {"1-1": won, "1-3": won}}}
+
+
+def test_read_records_leaves_out_what_cannot_be_read():
+    def fetch(source, station_id):
+        if station_id == "bad":
+            raise OSError("unreadable")
+        return pd.Series([1.0]) if station_id == "A" else None
+
+    got = vf.read_records([("usgs", "A"), ("usgs", "bad"), ("usgs", "none")], fetch)
+    assert list(got) == [("usgs", "A")]
+
+
+def test_run_scores_climatology_from_the_records_it_is_given(tmp_path):
+    archive = _local_archive(tmp_path / "arch")
+    record = pd.Series(10.0, index=pd.date_range("2010-01-01", "2025-12-31"))
+    doc = vf.run(tmp_path / "out", archive=archive, min_pairs=1, fetch_record=lambda source, sid: record)
+    table = pd.read_parquet(tmp_path / "out" / vf.FOLDER / vf.TABLE)
+    assert doc["inputs"]["records"]["read"] == doc["inputs"]["records"]["wanted"] > 0
+    assert table["n_skill_climatology"].sum() > 0
+
+
+def test_baselines_are_scored_once_per_pair_as_rows_of_their_own():
+    pairs = vf.pair(ISSUED, vf.observations(STATUS))
+    pairs["persistence"] = pairs["observed"] * 10
+    base = vf.baseline_pairs(pairs)
+    keys = ["source", "station_id", "issue_date", "valid_date", "lead_day"]
+    assert len(base) == len(pairs.drop_duplicates(keys))
+    table = vf.score(pd.concat([pairs, base], ignore_index=True), min_pairs=1)
+    row = table[table["model"] == "persistence"]
+    assert set(row["variant"]) == {"raw"}
+    assert row["factor"].tolist() == pytest.approx([10.0] * len(row))
+    assert row["skill_vs_persistence"].isna().all()
+    assert "persistence" not in vf.summary(table)["pairs"]
+
+
+def test_run_writes_baseline_rows_but_keeps_them_out_of_the_digest(tmp_path):
+    archive = _local_archive(tmp_path / "arch")
+    record = pd.Series(10.0, index=pd.date_range("2010-01-01", "2025-12-31"))
+    doc = vf.run(tmp_path / "out", archive=archive, min_pairs=1, fetch_record=lambda source, sid: record)
+    for name in (vf.TABLE, vf.GAUGE_TABLE):
+        models = set(pd.read_parquet(tmp_path / "out" / vf.FOLDER / name)["model"])
+        assert set(vf.BASELINES) <= models
+    assert not set(vf.BASELINES) & {r["model"] for r in doc["headline"]}
+    assert not any(k.split("/")[0] in vf.BASELINES for k in doc["gauges"]["trust_counts"])

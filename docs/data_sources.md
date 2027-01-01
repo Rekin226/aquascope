@@ -1,6 +1,6 @@
 # Data Sources
 
-AquaScope ships **39 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
+AquaScope ships **40 collectors** that normalise water data into typed Pydantic records. One API call per source, one schema across the toolkit.
 
 Most sources emit point observations and share the unified `water_data` schema (`WaterQualitySample`, `WaterLevelReading`, `ReservoirStatus`). Three aggregate/gridded sources use purpose-built record types that match their data shape: **FAO AQUASTAT** returns country-level `AquastatRecord`, **UN SDG 6** returns `SDG6Indicator`, and **FAO WaPOR** returns gridded `WaPORObservation`.
 
@@ -83,8 +83,54 @@ To request a new source, open an [issue](https://github.com/Rekin226/aquascope/i
 | [Ireland OPW](https://waterlevel.ie) | `ireland_opw` | Ireland | River / lake water level (15-min resolution) | GeoJSON / CSV | ✅ |
 | [Environment Agency (England)](https://environment.data.gov.uk) | `uk_ea` | England (UK) | River and groundwater levels, river flow, rainfall data | REST | ✅ |
 | [BOM Water Data Online](http://www.bom.gov.au/waterdata/) | `bom` | Australia | Streamflow, water level, storage, groundwater level | KISTERS WISKI (KiWIS) | ✅ |
+| [Ghana GMet WIS2](https://wis2.meteo.gov.gh/oapi/) | `ghana_gmet` | Ghana | Hourly station precipitation | OGC API / GeoJSON | ✅ |
 | [South Africa DWS](https://www.dws.gov.za/Hydrology/) | `south_africa_dws` | South Africa | Verified river discharge, water level | HTML / text | ✅ |
 | [Colorado DWR/CDSS](https://dwr.state.co.us/Rest/GET/Help) | `colorado_cdss` | Colorado, USA | State telemetry streamflow observations | REST | ✅ |
+
+---
+
+## Regional source survey: Botswana and the Okavango/Chobe basin
+
+Surveyed 2026-12-30 for [#446](https://github.com/Rekin226/aquascope/issues/446)
+with AI-assisted desk research and public-page checks. These are survey
+candidates, not registered collectors. A visible web report, an institutional
+data exchange and an unrestricted machine-readable endpoint are different
+things. "No public endpoint found" describes the checks below, not the
+absence of monitoring or data.
+
+| Country / basin | Organisation and source | Data / provenance | Access checked | Authentication and reuse |
+| :--- | :--- | :--- | :--- | :--- |
+| Botswana | Department of Water Affairs (DWA), [hydrology division](https://www.water.gov.bw/Hydrology.html); [Okavango Data archive](https://okavangodata.ub.bw/) | Observed river discharge and stage; DWA is the named owner and holder of the archive dataset `dwa1972` | Direct agency hydrology page returned 503 on check (indexed description documents monitoring); no direct public API found. ORI portal renders historical stations and observations while signed out; Mohembo daily discharge and stage span 1974-12-01 to 2020-06-18, with gaps. | ORI bulk download requires registration/login. Dataset marked CC BY-NC, portal terms link CC BY-NC 4.0; attribution and non-commercial limitations apply. No live feed or archive redistribution assumed. |
+| Botswana | University of Botswana, Okavango Research Institute (ORI), [Environmental Monitoring Unit](https://ori.ub.bw/services/environmental-monitoring-unit) | Hosts regional hydrology and environmental time series, including the DWA archive above; flood prognosis is separate from observations. | Unit page and [Okavango Data](https://okavangodata.ub.bw/) loaded. Explore Data → Hydrological monitoring by DWA Botswana → Dataset Info & Map lists 15 locations; Mohembo discharge table displayed 14,678 entries. No verified public bulk API; not a continuously complete daily series. | Viewing without login, download asks for login. Licences differ by dataset (CC0, CC BY or CC BY-NC per portal terms); check each dataset separately. DWA dataset is CC BY-NC, not a blanket ORI licence. |
+| Botswana | [Statistics Botswana, water digest](https://www.statsbots.org.bw/botswana-environment-statistics-water-digest-2018) | Aggregated dam levels, water production and consumption (including administrative data from WUC and DWA), not station-level river discharge. | [2018 digest PDF](https://www.statsbots.org.bw/sites/default/files/publications/Botswana%20Environment%20Statistics%20Water%20Digest%202018.pdf) returned HTTP 200, application/pdf. No verified public river-observation endpoint. | Public PDF needs no login. [Website terms](https://www.statsbots.org.bw/terms-use) allow attributed use/distribution and require identifying own processing; PDF copyright page separately requires prior permission for reproduction. Clarify this conflict before reusing the digest data; no licence assertion for third-party portals. |
+| Botswana | [Water Utilities Corporation (WUC)](https://www.wuc.bw/about) | Supply, reservoirs and water-service indicators; source of some [Statistics Botswana water-digest](https://www.statsbots.org.bw/botswana-environment-statistics-water-digest-2018) figures, not a national river-gauge system. | About page returned HTTP 200 with JavaScript app shell; public water digest names WUC as a data provider. No verified public river-observation API or download. | No station-level access or utility-data redistribution permission established. |
+| Angola / Namibia / Botswana (Cubango-Okavango) | OKACOM, [decision support system](https://www.okacom.org/okacom-decision-support-system-dss) and [data-sharing rules](https://www.okacom.org/rules-and-procedures-sharing-data-and-information-cubango-okavango-river-basin) | Hydrological observations exchanged among member states; flood-warning and model outputs are different products. | [Rules and technical annex](https://www.okacom.org/sites/default/files/documents/Rules_and_Procedures_on_Sharing_of_Information_on_the_CORB_2020.pdf) returned HTTP 200. Table 5 lists Mohembo, Maun Bridge, Rundu, Mukwe and Dirico among stations marked not intended for public sharing; quarterly sharing is between member states. No verified public observation endpoint. | Rules distinguish public and restricted state-shared data, preserve source rights and require relevant permission for restricted data. The historical ORI dataset above has its own terms; do not infer current rights from the regional exchange table alone. |
+| Cuando/Chobe / Zambezi basin | ZAMCOM, [ZAMWIS](https://www.zambezicommission.org/zamwis), [web application](https://zamwis.zambezicommission.org/) | Shared contemporary and historical hydrological series; GIS and flow-forecast products also exist. | System description and [2016 rules](https://www.zambezicommission.org/sites/default/files/clusters_pdfs/16.07.28-Rules_ProceduresForDataSharing_Adopted-by-Council_FinalEditing_Ver10_FINAL.pdf) opened through web search; direct GET returned 503 on system, application and PDF in the test environment. Rules' station table marks Botswana Ngoma Bridge, Kasane, Mowana, Sajawa and Bates Camp non-public at that time. [Zambia ministry-hosted Chobe-Zambezi assessment](https://www.mwds.gov.zm/wp-content/uploads/2025/06/Annexure-A-CZWTS-Hydrological-Assessment_Models-DSS-Reports-Data.pdf), §6.2.2, also distinguishes station listings from actual data obtained through national institutions. No verified public station API or file. | Current authentication unknown; historical rules leave source ownership with institutions and distinguish public/internal access. No blanket redistribution clearance established. |
+| Namibia (Kavango / Chobe) | Hydrological Services Namibia, [Hydrology Division functions and request guidance](https://mawlr.gov.na/documents/268157/1142918/Functions%2Bof%2BHydrology%2BDivision_MAWLR%2BWEBSITE%2BCONTENT.pdf/c0402196-e0bc-d4e1-f6f4-dfa665a247a8?download=true&t=1662031582820&version=1.0) | National river flow and stage measurements, dam levels, rainfall and separate flood forecasts. | Indexed official PDF opened via web search; direct GET returned 503. Annexes A and B describe data requests and daily bulletins during rain season. No verified publicly callable national observation endpoint. | Request / bulletin distribution by contact; no request made. No collection or redistribution terms confirmed. |
+| Angola (Cubango / Cuito headwaters) | GABHIC / Ministry of Energy and Water, [2024 station calibration report](https://minea.gov.ao/web/noticias/manuten%C3%A7%C3%A3o-e-calibra%C3%A7%C3%A3o-de-esta%C3%A7%C3%B5es-hidroclimatol%C3%B3gicas-no-%C3%A2mbito-do-projecto-da-fauna-selvagem-do-okavango) | Hydroclimatic station monitoring and calibration in Caiundo, Cuchi, Cuangar and Cuvango, with NGOWP collaboration. | Ministry's dated report opened; describes monitoring activities, not a data service. No public national observation endpoint verified. | Report viewed without login. [Government portal terms](https://governo.gov.ao/termos) describe attributed noncommercial reproduction and controls on automatic queries; no gauge-dataset collection or redistribution licence verified. The separate NGO dashboard is not a national agency feed. |
+| Angola / Namibia / Botswana (Okavango, Cuando) | Wild Bird Trust / National Geographic Okavango Wilderness Project, [HMMP programme](https://www.wildbirdtrust.com/projects/okavango-wilderness-project), [dashboard](https://lookerstudio.google.com/s/oneAO01NKf0) | Field monitoring programme with discharge, level, other water quality and climate observations/derived values; dashboard notes values and trends are unverified. | Browser rendered dashboard while signed out; Hydrology Historical, Divundu station displayed level and discharge dated 2026-12-30 13:00 (timezone not specified). Nine seasonal curves 2018/19–2026/27; other stations include Dirico, Boro, Thamalakane and Kwando. No documented public API or export checked; Request Data control visible. | Public interactive dashboard requires no login to view; open-access display does not establish permission for automated access, storing or redistributing records. No data request made or licence verified; project website reserves rights. |
+| Okavango basin (research catalogue) | The Future Okavango / [Okavango Basin Information System (OBIS)](https://leutra.geogr.uni-jena.de/obis/metadata/show_export.php) | Historical multi-provider environmental time-series catalogue, distinct from a national gauge feed. | Export form opened and returned HTTP 200. No individual observed river-gauge export successfully verified. | Dataset-specific access/terms not established; no registration, export or mirror attempted. |
+| Zambia (Zambezi / Chobe confluence) | Water Resources Management Authority (WARMA), [mandate](https://warma.org.zm/mandate/) | National hydrological and water-quality data; [Chobe-Zambezi assessment](https://www.mwds.gov.zm/wp-content/uploads/2025/06/Annexure-A-CZWTS-Hydrological-Assessment_Models-DSS-Reports-Data.pdf), Table 6-5, identifies WARMA stations including Livingstone Pump Station and shared Nana's Farm coverage. | Official mandate direct GET returned 200; it describes providing data to the public. No documented callable daily observation endpoint or export verified. | No data-specific licence or authentication mechanism verified; website copyright reserved. No request made. |
+| Zambia / Zimbabwe (Zambezi, downstream of Chobe confluence) | [Zambezi River Authority (ZRA) River Flows](https://www.zambezira.org/hydrology/river-flows) | Observed discharge at selected gauging stations, not a forecast; the authority describes a network monitoring water levels daily and flow at eight stations. | Unauthenticated GET returned HTTP 200, text/html. Three 14-day tables for Chavuma, Ngonye and Victoria Falls (Nana's Farm Station) covered 2026-12-15 through 2026-12-28 at check time. The table's season header appears a year behind its dated narrative and period. No separate documented API found; public rolling HTML is a candidate for discussion. | No key/login to view; a single direct request to [robots.txt](https://www.zambezira.org/robots.txt) returned 404, not permission. [Disclaimer](https://www.zambezira.org/disclaimer) contains no substantive reuse licence and site footer reserves rights. Automated extraction, caching and redistribution terms unresolved: discuss with maintainers before implementation; no mirroring. |
+
+### Rechecking the reachable sample
+
+An unauthenticated request to the ZRA public report returned HTML, not JSON.
+The date window and station headings are part of the response and must be
+checked before interpreting the two comparison columns. No extraction job,
+polling, or data redistribution is proposed until Step 0 of
+[adding a data source](guides/adding_data_source.md#step-0-verify-the-source-terms)
+is resolved:
+
+```sh
+curl -L --max-time 12 -sS -o /dev/null -w '%{http_code} %{content_type}\n' \
+  'https://www.zambezira.org/hydrology/river-flows'
+# Observed 2026-12-30: 200 text/html; charset=utf-8
+```
+
+The ORI historical archive can be inspected through the public browse UI,
+but downloading the complete dataset requires registration. The data must
+not be treated as a live feed or marked generally redistributable.
 
 ---
 
@@ -109,6 +155,32 @@ Notes, checked on 2026-10-22:
 
 ---
 
+## Regional source survey · Ghana
+
+Checked 31 December 2026 UTC for [#446](https://github.com/Rekin226/aquascope/issues/446).
+The public pages checked below did not establish
+a downloadable Ghanaian river stage or discharge series.
+
+| Agency in Ghana | Observations | Access checked | Reuse |
+| --- | --- | --- | --- |
+| [Ghana Hydrological Authority](https://hydro.gov.gh/hydrology/) | River levels and streamflow | The Hydrology Unit and [services page](https://hydro.gov.gh/our-services/) describe monitoring. No public observation endpoint found there. | Key requirements and redistribution terms unknown. |
+| [Water Resources Commission](https://wrc.gov.gh/ova_sev/data-collect-coalate-disseminate-data/) | Water quality | [Request form for non-staff](https://wrc.gov.gh/ova_doc/water-quality-data-request-form/). The download is a form. No public API found on these pages. | [Page 2 of the form](https://wrc.gov.gh/wp-content/uploads/2025/07/Water-Quality-Data-Request-Form.pdf#page=2) requires prior written consent to modify or redistribute the requested data. |
+| [Ghana Meteorological Agency](https://wis2.meteo.gov.gh/oapi/collections?f=html) | Hourly precipitation at fixed land stations | WIS2 SYNOP, GeoJSON, no account or key needed for the call below. [GMet collector](#ghana-gmet-hourly-precipitation). | [Dataset metadata](https://wis2.meteo.gov.gh/oapi/collections/discovery-metadata/items/urn%3Awmo%3Amd%3Agh-gmet%3Acore.surface-based-observations.synop?f=json) marks this collection as core. The [WMO Unified Data Policy](https://public.wmo.int/wmo-unified-data-policy) allows use, reuse and sharing of core data without charge or conditions. |
+
+To check recent precipitation, request five observations from the [GMet API](https://wis2.meteo.gov.gh/oapi/openapi?f=json).
+
+```bash
+curl -fsS 'https://wis2.meteo.gov.gh/oapi/collections/urn:wmo:md:gh-gmet:core.surface-based-observations.synop/items?f=json&name=total_precipitation_or_total_water_equivalent&limit=5&sortby=-reportTime'
+```
+
+Read the accumulation interval in `properties.phenomenonTime`. For example,
+a query for station `0-288-0-65464` between 25 and 26 December 2026 at midnight
+UTC returned **25 reports**. The first one covered 23:00–00:00 starting on
+24 December. The remaining 24 covered 25 December. Keep measured zeros and
+leave missing hours unknown. The feed can change as reports arrive.
+
+---
+
 ## API Keys — what you need before collecting
 
 | Source | Key required? | How to get one |
@@ -127,6 +199,7 @@ Notes, checked on 2026-10-22:
 | Hub'Eau | No | Open access |
 | PEGELONLINE | No | Open access |
 | Japan MLIT / Korea WAMIS | No | Open access; Japan MLIT is not read because its robots.txt disallows the data path |
+| Ghana GMet | No | WIS2 core SYNOP precipitation |
 | South Africa DWS | No | Open access; provider backend availability varies |
 | CAMELS-CL | No | Open access |
 | CAMELS-BR | No | Open access via Zenodo |
@@ -142,6 +215,38 @@ Notes, checked on 2026-10-22:
 ## Adding a new source
 
 Want to add your country's water data? See the contributor guide: [adding a data source](guides/adding_data_source.md).
+
+## Ghana GMet hourly precipitation
+
+`GhanaGMetCollector` reads recent hourly precipitation from the Ghana Meteorological
+Agency's [WIS2 SYNOP feed](https://wis2.meteo.gov.gh/oapi/openapi?f=json). No key
+is needed. Filter by WIGOS station ID and inclusive UTC **report dates**. Either
+date can be omitted. Older reports can drop out of the feed.
+
+```python
+from aquascope.collectors import GhanaGMetCollector
+
+rows = GhanaGMetCollector().collect(station_id="0-288-0-65464")
+for row in rows:
+    print(row.sample_datetime, row.value, row.unit, row.remark)
+```
+
+```bash
+aquascope collect --source ghana_gmet --station-id 0-288-0-65464
+```
+
+Each `ClimateReading` records `rainfall_mm` in mm of water equivalent (1 kg/m²
+equals 1 mm). `sample_datetime` is the UTC end of the hour. The original
+`phenomenonTime` interval is in `remark`. For a day's rainfall, include the
+hour **ending at the next midnight** and exclude the report at the day's opening
+midnight. Request the next report date too. Count distinct intervals before
+summing. A missing hour stays missing, even if every observed value was zero.
+
+The collector caches pages for an hour and requests at most five pages of
+1,000 features each. If that cannot cover the result, narrow the query by date
+or station. The Ghana survey above links the
+dataset's core designation and the WMO policy. Suggested credit is “Ghana
+Meteorological Agency, WIS2 gh-gmet core SYNOP” with the retrieval date.
 
 ## South Africa DWS Verified Hydrology
 

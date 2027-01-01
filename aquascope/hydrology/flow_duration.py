@@ -90,7 +90,9 @@ def low_flow_stat(
     Parameters
     ----------
     discharge:
-        Daily discharge series with a DatetimeIndex.
+        Daily discharge series with a DatetimeIndex and at most one observation
+        per local calendar day. Input order is ignored. Missing days remain
+        missing and interrupt rolling windows; discharge is not interpolated.
     n_day:
         Rolling window size in days.
     return_period:
@@ -103,13 +105,26 @@ def low_flow_stat(
     Raises
     ------
     ValueError
-        If there are fewer than 3 complete water years.
+        If date labels are missing (NaT) or repeated within a calendar day, or fewer than
+        3 years have a complete n-day window.
     """
-    rolling_min = discharge.rolling(window=n_day, min_periods=n_day).mean()
+    if not isinstance(discharge.index, pd.DatetimeIndex):
+        raise ValueError("Daily discharge requires a DatetimeIndex")
+    if discharge.index.hasnans:
+        raise ValueError("Daily discharge contains missing dates")
+    # Work in local calendar dates, so 23/25-hour DST days still count as days.
+    dates = discharge.index.tz_localize(None).normalize()
+    if dates.has_duplicates:
+        raise ValueError("Daily discharge requires at most one observation per calendar day")
+    daily = discharge.copy()
+    daily.index = dates
+    # Reindex only: an absent day must break the window just like an explicit NaN.
+    daily = daily.sort_index().asfreq("D")
+    rolling_min = daily.rolling(window=n_day, min_periods=n_day).mean()
 
     annual_min = rolling_min.resample("YS").min().dropna()
     if len(annual_min) < 3:
-        msg = f"Need ≥3 complete years; got {len(annual_min)}"
+        msg = f"Need ≥3 years with complete {n_day}-day windows; got {len(annual_min)}"
         raise ValueError(msg)
 
     sorted_vals = np.sort(annual_min.values)

@@ -19,6 +19,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from aquascope.flood_depth import CITATION as FLOOD_DEPTH_CITATION
+from aquascope.sketch.reservoir import METHOD as RESERVOIR_METHOD
+
 __all__ = [
     "METHODS",
     "MethodPrecondition",
@@ -85,11 +88,31 @@ class SiteContext:
     return_period: float | None = None
     #: Donor gauges a similarity search can offer.
     donors: int | None = None
-    #: Years at which a change-point test found a shift inside the record (#376).
-    change_points: list[int] = field(default_factory=list)
+    #: Years at which a change-point test found a shift inside the record, by variable (#375). The empty
+    #: key ``""`` holds years a caller knows for the site as a whole, not for one variable. A plain list is
+    #: still accepted and read as those site-wide years, because that was the shape before #375.
+    change_points: dict[str, list[int]] = field(default_factory=dict)
+    #: Share of the record's daily calendar that carries a value, by variable (#375). Empty when the
+    #: record itself was not read.
+    completeness_by_variable: dict[str, float] = field(default_factory=dict)
+    #: Days missing in the record's longest outage, by variable (#375): the largest step between consecutive
+    #: observations minus one, so a daily record with no missing day is 0. Empty when the record was not read.
+    longest_gap_days: dict[str, int] = field(default_factory=dict)
+    #: Share of observations flagged provisional or suspect, by variable (#375).
+    flagged_fraction: dict[str, float] = field(default_factory=dict)
     #: Other inputs present: ``temperature``, ``forcing``, ``gcms>=3``, ``glofas``, ... and the conditions a
     #: method can be sensitive to (``regulation``, ``snow``).
     available: set[str] = field(default_factory=set)
+
+    def __post_init__(self) -> None:
+        # Before #375 ``change_points`` was one list for the whole site. Calls written against that shape
+        # keep working: their years become the site-wide entry, which every stationarity method reads.
+        if isinstance(self.change_points, (list, tuple)):
+            self.change_points = {"": [int(y) for y in self.change_points]}
+        else:
+            self.change_points = {
+                str(key): [int(y) for y in (years or [])] for key, years in (self.change_points or {}).items()
+            }
 
     @property
     def ungauged(self) -> bool:
@@ -147,6 +170,47 @@ METHODS: dict[str, MethodPrecondition] = {
             citation="Vogel & Fennessey (1994)",
             assumes=("stationarity",),
             sensitive_to=("regulation",),
+        ),
+        MethodPrecondition(
+            "reservoir_routing", "Level-pool routing through a drawn reservoir", None,
+            needs=("reservoir scenario",), tool="reservoir_routing", problems=("flood_risk",),
+            citation=RESERVOIR_METHOD["citation"],
+            note="Single-event screening using terrain-derived storage and an uncontrolled spillway.",
+        ),
+        MethodPrecondition(
+            "route_flood",
+            "Route a flood wave downstream (Muskingum screening)",
+            None,
+            needs=("routing scenario",),
+            tool="route_flood",
+            problems=("route_flood",),
+            citation="McCarthy (1938), Muskingum routing; David et al. (2011), RAPID, doi:10.1175/2011JHM1345.1.",
+            note="Needs a GEOGLOWS reach, a flood duration and an inflow peak or return period. The hydrograph "
+                 "describes the wave's contribution to downstream flow.",
+        ),
+        MethodPrecondition(
+            "flood_inundation",
+            "Screening inundation depth from a reach (local-inertial shallow water)",
+            None,
+            needs=("inundation scenario",),
+            tool="flood_inundation",
+            problems=("flood_risk", "flood_inundation"),
+            citation=("Bates et al. (2010), doi:10.1016/j.jhydrol.2010.03.027; de Almeida et al. (2012), "
+                      f"doi:10.1029/2011WR011570; {FLOOD_DEPTH_CITATION}."),
+            note=("Needs a GEOGLOWS reach and Terrarium terrain at run time. No surveyed bathymetry; the model "
+                  "burns a one-cell channel and applies the same return period across tributaries."),
+        ),
+        MethodPrecondition(
+            "landuse_change",
+            "Runoff and peak flow before and after a land-use change (TR-55 screening)",
+            None,
+            needs=("land-use scenario",),
+            tool="landuse_change",
+            problems=("landuse_change",),
+            citation="USDA SCS (1986), Urban Hydrology for Small Watersheds, TR-55, chapters 2 and 4; "
+                     "USDA NRCS National Engineering Handbook, part 630, chapter 15 (time of concentration).",
+            note="Needs a drawn area, proposed cover and a 24-hour design storm. Treats the area as one small "
+                 "homogeneous watershed and compares its runoff and peak under the same storm.",
         ),
         MethodPrecondition(
             "supply_reliability",
@@ -541,11 +605,17 @@ def assess_method(method: MethodPrecondition | str, ctx: SiteContext) -> dict[st
         return {"method": pre.id, "status": NOT_DEFENSIBLE, "reason": "no water-quality samples here"}
 
     # What the method assumes (#376): marginal, never a block. A stationary fit across a shift answers a narrower
-    # question; the point is to say which.
+    # question; the point is to say which. A change point belongs to one variable, so only that variable's years
+    # (#375) and the site-wide years apply here.
     if "stationarity" in pre.assumes and ctx.change_points:
-        years = ", ".join(str(int(y)) for y in sorted(ctx.change_points)[:3])
-        status = MARGINAL
-        reasons.append(f"a regime shift around {years} sits inside the record; a stationary fit spans two regimes")
+        years_found = sorted({int(y) for key in (pre.variable or "", "") for y in ctx.change_points.get(key, ())})
+        if years_found:
+            years_text = ", ".join(str(y) for y in years_found[:3])
+            status = MARGINAL
+            reasons.append(
+                f"a regime shift around {years_text} sits inside the record; "
+                "a stationary fit spans two regimes"
+            )
     for cond in pre.sensitive_to:
         if cond in ctx.available:
             status = MARGINAL
@@ -553,6 +623,33 @@ def assess_method(method: MethodPrecondition | str, ctx: SiteContext) -> dict[st
                            _SENSITIVE_WORDS.get(cond, f"sensitive to {cond}, which is present here"))
 
     return {"method": pre.id, "status": status, "reason": "; ".join(reasons) if reasons else "the record supports it"}
+
+
+def assess_reservoir_scenario(scenario: Any) -> dict[str, Any]:
+    """Check the client-supplied reservoir and flood before any terrain or network reads."""
+    from aquascope.sketch.reservoir_study import validate_scenario
+
+    try:
+        validate_scenario(scenario)
+    except ValueError as exc:
+        return {**assess_method("reservoir_routing", SiteContext()), "reason": str(exc)}
+    row = assess_method("reservoir_routing", SiteContext(available={"reservoir scenario"}))
+    return {**row, "scenario": scenario, "reason": "Reservoir geometry and flood inputs are specified."}
+
+
+def assess_inundation_scenario(scenario: Any, *, missing_reach: str | None = None) -> dict[str, Any]:
+    """Check the client's reach/point and inflow; terrain and network reads happen only on execution."""
+    from aquascope.floodsim import validate_flood_scenario
+
+    if missing_reach:
+        return {**assess_method("flood_inundation", SiteContext()), "reason": missing_reach}
+    try:
+        validate_flood_scenario(scenario)
+    except ValueError as exc:
+        return {**assess_method("flood_inundation", SiteContext()), "reason": str(exc)}
+    row = assess_method("flood_inundation", SiteContext(available={"inundation scenario"}))
+    return {**row, "scenario": dict(scenario),
+            "reason": "The location and flood magnitude are specified; the run checks the reach and terrain."}
 
 
 def sufficiency_table(ctx: SiteContext, *, problem: str | None = None) -> list[dict[str, Any]]:

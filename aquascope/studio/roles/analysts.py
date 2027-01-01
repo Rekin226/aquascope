@@ -19,9 +19,7 @@ no thread pool here, in Pyodide or out of it.
 from __future__ import annotations
 
 import functools
-import hashlib
 import io
-import json
 from datetime import datetime, timezone
 from typing import Any
 
@@ -30,7 +28,7 @@ from aquascope.studio import catalogue
 from aquascope.studio.model import Model, compact
 from aquascope.studio.prompts import SPECIALIST
 from aquascope.studio.workspace import Artifact, Workspace
-from aquascope.study import Study, StudyRun, run_study
+from aquascope.study import Study, StudyRun, _result_hash, run_study
 
 __all__ = ["KINDS_BY_METHOD", "analyze_station_full", "flood_frequency_full", "load_table", "prior_run", "run"]
 
@@ -190,20 +188,19 @@ def _inherit_units(ws: Workspace, run: StudyRun, study: Study) -> None:
                 target[key] = source[key]
 
 
-def _strip_bulk(run: StudyRun, study: Study) -> None:
-    """Drop the daily series from the stored results (a workspace must not carry 50k points) and rehash."""
+def _finalize_results(run: StudyRun, study: Study) -> None:
+    """Drop bulk series and hash the payloads after Studio has annotated them."""
     for r in run.results:
         recs = [r]
         if isinstance(r.get("fallback"), dict):
             recs.append(r["fallback"])
         for rec in recs:
             p = rec.get("result")
-            if not isinstance(p, dict) or not any(k in p for k in _BULK_KEYS):
+            if not isinstance(p, dict):
                 continue
             for k in _BULK_KEYS:
                 p.pop(k, None)
-            blob = json.dumps(p, ensure_ascii=False, default=str, sort_keys=True)
-            rec["sha256"] = hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+            rec["sha256"] = _result_hash(p)
         sid = str(r.get("id"))
         if sid in study.results and r.get("sha256"):
             study.results[sid]["sha256"] = r["sha256"]
@@ -292,6 +289,29 @@ def _kinds_for(study: Study, sid: str) -> list[str] | None:
     return KINDS_BY_METHOD.get(step.method)
 
 
+def _depth_raster(ws: Workspace, sid: str, tool: str | None, payload: Any) -> Artifact | None:
+    """Export the depth grid as a float32 GeoTIFF without altering the reusable payload."""
+    if tool != "flood_inundation" or not isinstance(payload, dict):
+        return None
+    pack = payload.get("depth")
+    if not isinstance(pack, dict):
+        return None
+    from aquascope import floodsim
+
+    try:
+        data = floodsim.to_geotiff_bytes(pack, floodsim.depth_from_payload(pack))
+    except Exception as exc:  # noqa: BLE001 - no raster is a note, not a stop
+        ws.event("analyst", "raster_skipped", f"{type(exc).__name__}: {exc}", step=sid)
+        return None
+    from aquascope.studio.deliverables._payload import inundation_description
+
+    summary = payload.get("summary") or {}
+    caption = (f"Flood depth at reach {summary.get('river_id')}: float32 GeoTIFF in EPSG:3857, dry cells nodata. "
+               f"{inundation_description(payload)}")
+    return Artifact(id=f"tif-{sid}-depth", kind="data", name=f"rasters/{sid}_depth.tif", data=data,
+                    media_type="image/tiff", caption=caption, step=sid, meta={"kind": "depth", "tool": tool})
+
+
 def _draw(ws: Workspace, run: StudyRun, drawn: set[str], on_artifact: Any, study: Study | None = None) -> None:
     """Call the deliverables' makers on every result not drawn yet (the figure kinds limited by the step's
     method when it names one); an event when they cannot be."""
@@ -329,6 +349,9 @@ def _draw(ws: Workspace, run: StudyRun, drawn: set[str], on_artifact: Any, study
                 made += list(figs or [])
             except Exception as exc:  # noqa: BLE001 - a figure that cannot be drawn is a note, not a stop
                 ws.event("analyst", "figures_skipped", f"{type(exc).__name__}: {exc}", step=sid)
+            raster = _depth_raster(ws, sid, rec.get("tool"), payload)
+            if raster is not None:
+                made.append(raster)
             try:
                 made += list(tables_for(sid, rec.get("tool"), payload) or [])
             except Exception as exc:  # noqa: BLE001
@@ -539,7 +562,7 @@ def run(ws: Workspace, model: Model | None, *, tools: dict[str, Any] | None = No
         replans += 1
         run_ = rerun(study)
 
-    _strip_bulk(run_, study)
+    _finalize_results(run_, study)
     ws.set_study(study)
     ws.run = {
         "ok": bool(run_.ok), "results": [dict(r) for r in run_.results], "gates": run_.gates,

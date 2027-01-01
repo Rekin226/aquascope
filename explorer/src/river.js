@@ -14,9 +14,15 @@ import {
 import {
   BORDERS_CREDIT, DAMS_CREDIT, RECORD_CREDIT, damFacts, damName, notableDams, snapLine,
 } from "./river-core.js?v=__BUILD__";
+import { makeSwotLoader } from "./river-swot.js?v=__BUILD__";
 import { setCard, setTab } from "./shell.js?v=__BUILD__";
 import { annualMaxPoints } from "./timeline.js?v=__BUILD__";
 import { call, callLight, ensureCatalogInWorker } from "./worker-client.js?v=__BUILD__";
+
+const loadSwot = makeSwotLoader(
+  (river_id) => call("swot_reach", { river_id }),
+  (feature_id, start_time, end_time) => callLight("hydrocron", { feature_id, start_time, end_time }),
+);
 
 const TARGETS = {
   pt: { panel: "panel-point", methods: "pt-methods" },
@@ -52,6 +58,13 @@ function skeleton(t) {
         <p class="basin-foot muted river-foot"></p>
       </div>
     </div>
+    <div class="card river-swot" hidden>
+      <div class="card-title"><h3>SWOT water level <span class="muted">New Zealand pilot</span></h3></div>
+      <div class="card-body">
+        <button type="button" class="btn river-swot-btn">Load recent observations</button>
+        <div class="river-swot-out"></div>
+      </div>
+    </div>
     <div class="card river-trace" hidden>
       <div class="card-title"><h3>To the sea</h3></div>
       <div class="card-body">
@@ -59,6 +72,7 @@ function skeleton(t) {
         <div class="river-trace-out"></div>
       </div>
     </div>`;
+  part(t, "river-swot-btn").addEventListener("click", () => showSwot(t));
   part(t, "river-trace-btn").addEventListener("click", () => { traceToSea(t).catch(() => {}); });   // the tab says why
 }
 
@@ -167,6 +181,12 @@ function useReach(t, reach) {
   const r = runs[t];
   r.reach = reach;
   announceReach(t, reach);
+  const swot = part(t, "river-swot");
+  if (swot) {
+    part(t, "river-swot-out").replaceChildren();
+    part(t, "river-swot-btn").hidden = false;
+    setCard(swot, "ready");
+  }
   // The marker moves to the river it now stands for; the address keeps the click.
   if (t === "pt" && Number.isFinite(reach.lat) && Number.isFinite(reach.lon)) setPointMarker(reach.lat, reach.lon);
   if (reach.chosen) {
@@ -189,6 +209,49 @@ function useReach(t, reach) {
 function isRiverTabShown(t) {
   const tab = panel(t) && panel(t).querySelector('[role="tab"][data-tab="river"]');
   return Boolean(tab && tab.getAttribute("aria-selected") === "true");
+}
+
+async function showSwot(t) {
+  const r = runs[t];
+  const reach = r.reach;
+  const card = part(t, "river-swot");
+  if (!reach || !card) return;
+  const my = r.run;
+  const current = () => my === r.run && r.reach === reach;
+  const end = new Date();
+  const start = new Date(end.getTime() - 90 * 86_400_000);
+  const utc = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
+  setCard(card, "loading", { message: "Checking the Archive and asking NASA Hydrocron…" });
+  try {
+    const data = await loadSwot(reach.river_id, utc(start), utc(end));
+    if (!current()) return;
+    if (data.status === "no_mapping") {
+      const message = data.reason === "outside_coverage"
+        ? "This reach is not in the pilot crosswalk."
+        : "The pilot did not find an unambiguous SWORD match for this reach.";
+      return setCard(card, "empty", { message });
+    }
+    if (data.status !== "ok") {
+      const message = data.status === "no_observations"
+        ? "The matched reach returned no observations in the past 90 days."
+        : "The matched reach returned records, but none with a date, water level and quality flag.";
+      return setCard(card, "empty", { message });
+    }
+    const out = part(t, "river-swot-out");
+    out.innerHTML = `<p class="muted">NASA/CNES SWOT via Hydrocron, past 90 days.
+      Screened SWORD reach ${escapeHtml(data.swordId)}. Water level, not discharge.</p>
+      <p class="muted">Quality flags: 0 good, 1 suspect, 2 degraded, 3 bad (do not use).</p>
+      <table class="ffa"><thead><tr><th>Date (UTC)</th><th>Water level</th><th>Quality flag (raw)</th></tr></thead>
+      <tbody>${data.rows.map((row) => `<tr><td>${escapeHtml(row.time)}</td>
+        <td>${escapeHtml(fmt(row.wse, 3))} ${escapeHtml(row.units.wse)}</td>
+        <td>${escapeHtml(String(row.quality_flag))}</td></tr>`).join("")}</tbody></table>`;
+    part(t, "river-swot-btn").hidden = true;
+    setCard(card, "ready");
+  } catch (err) {
+    if (!current()) return;
+    console.warn("SWOT river card:", err?.message);
+    setCard(card, "error", { message: "Could not read the SWOT sources.", retry: () => showSwot(t) });
+  }
 }
 
 async function loadRecord(t) {

@@ -37,6 +37,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Lower bound on the Rs/Rso ratio used in the cloudiness factor of Rnl
+# (ASCE-EWRI 2005, Eq. 18: the factor is limited to 0.05-1.0, so Rs/Rso to 0.3-1.0).
+RS_RSO_MIN = 0.3
+
 
 # ---------------------------------------------------------------------------
 # Helper functions – each corresponds to a numbered equation in FAO-56
@@ -166,8 +170,9 @@ def extraterrestrial_radiation(latitude: float, doy: int) -> float:
     # Eq. 24: solar declination
     dr = 1.0 + 0.033 * math.cos(2.0 * math.pi * doy / 365.0)  # Eq. 23
     delta = 0.409 * math.sin(2.0 * math.pi * doy / 365.0 - 1.39)  # Eq. 24
-    # Eq. 25: sunset hour angle
-    ws = math.acos(-math.tan(phi) * math.tan(delta))  # Eq. 25
+    # Eq. 25: sunset hour angle (clamped for polar day / polar night)
+    cos_ws = max(-1.0, min(1.0, -math.tan(phi) * math.tan(delta)))
+    ws = math.acos(cos_ws)  # Eq. 25
     # Eq. 21
     gsc = 0.0820  # solar constant MJ/m²/min
     ra = (
@@ -176,7 +181,7 @@ def extraterrestrial_radiation(latitude: float, doy: int) -> float:
         * dr
         * (ws * math.sin(phi) * math.sin(delta) + math.cos(phi) * math.cos(delta) * math.sin(ws))
     )
-    return ra
+    return max(ra, 0.0)
 
 
 def clear_sky_radiation(ra: float, elevation: float) -> float:
@@ -244,6 +249,12 @@ def net_longwave_radiation(
 
         Rnl = σ [(T_max_K⁴ + T_min_K⁴)/2] (0.34 − 0.14√eₐ) (1.35 Rs/Rso − 0.35)
 
+    FAO-56 bounds Rs/Rso only from above (≤ 1.0). The lower bound comes from
+    ASCE-EWRI (2005) Eq. 18, which limits the cloudiness factor
+    (1.35 Rs/Rso − 0.35) to 0.05–1.0, i.e. Rs/Rso to 0.3–1.0. Without it the
+    factor turns negative under heavy cloud and Rnl becomes a net longwave
+    gain, which is unphysical: at Rs = 0 it would leave Rn > 0.
+
     Parameters
     ----------
     t_min : float
@@ -265,12 +276,15 @@ def net_longwave_radiation(
     References
     ----------
     Allen et al. (1998), Eq. 39. ISBN 92-5-104219-5.
+    ASCE-EWRI (2005), Eq. 18.
     """
     sigma = 4.903e-9  # Stefan-Boltzmann constant MJ/K⁴/m²/day
     t_min_k = t_min + 273.16
     t_max_k = t_max + 273.16
-    # Avoid division by zero when Rso is 0
-    rs_rso_ratio = min(rs / rso, 1.0) if rso > 0 else 0.5
+    # Avoid division by zero when Rso is 0. The ratio is bounded to 0.3-1.0:
+    # below 0.3 the cloudiness factor (1.35 Rs/Rso - 0.35) goes negative and
+    # Rnl stops being an outgoing flux (ASCE-EWRI 2005, Eq. 18).
+    rs_rso_ratio = min(max(rs / rso, RS_RSO_MIN), 1.0) if rso > 0 else 0.5
     rnl = (
         sigma
         * ((t_max_k**4 + t_min_k**4) / 2.0)
@@ -437,7 +451,9 @@ def hargreaves(t_min: float, t_max: float, ra: float) -> float:
     if td < 0:
         td = 0.0
     # Ra is in MJ/m²/day; multiply by 0.408 to convert to mm/day equivalent
-    return 0.0023 * (t_mean + 17.8) * math.sqrt(td) * ra * 0.408
+    eto = 0.0023 * (t_mean + 17.8) * math.sqrt(td) * ra * 0.408
+    # Cold extrapolation can give a negative estimate, which is not physical.
+    return max(eto, 0.0)
 
 
 def penman_monteith_series(

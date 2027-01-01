@@ -315,7 +315,17 @@ class BrazilANACollector(BaseCollector):
                     "resultRecordCount": STATIONS_PAGE_SIZE,
                 },
             )
-            features = page.get("features", [])
+            # ArcGIS can return an error in a successful HTTP response. A failed
+            # page must not make a partial catalog look complete to the harvest.
+            error = page.get("error") if isinstance(page, dict) else None
+            if isinstance(error, dict):
+                raise RuntimeError(
+                    f"ANA station catalog at offset {offset}: ArcGIS error {error.get('code')} "
+                    f"({error.get('message')})"
+                )
+            features = page.get("features") if isinstance(page, dict) else None
+            if not isinstance(features, list):
+                raise RuntimeError(f"ANA station catalog at offset {offset}: expected a features list")
             if not features:
                 break
 

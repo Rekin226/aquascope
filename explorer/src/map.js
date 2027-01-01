@@ -48,6 +48,14 @@ export function webglAvailable() {
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 const LABEL_FONT = ["Noto Sans Bold"];
 
+// Include plugin for properly rendering Hebrew/Arabic text.
+if (typeof maplibregl !== "undefined" && maplibregl.setRTLTextPlugin) {
+  maplibregl.setRTLTextPlugin(
+    "https://cdn.jsdelivr.net/npm/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.min.js",
+    true,
+  );
+}
+
 // Centred on the Atlantic: the one framing that holds North America, Europe and
 // west Africa at once, which is where all six agencies are. The old default
 // fitted a box from California to Taiwan, which cropped both ends of it.

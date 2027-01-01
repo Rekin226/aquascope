@@ -42,7 +42,7 @@ from aquascope.viz import qq_plot
 
 source = Path("data/camels_benchmark/peaks/01013500_peaks.csv")
 frame = pd.read_csv(source)
-# Already annual peaks: keep the numeric index to avoid reaggregating by calendar year.
+# Already annual peaks: a numeric index means they are fitted as they are, with no regrouping by year.
 peaks = pd.Series(frame["peak_va"].to_numpy(), name="discharge_m3s").dropna()
 result = flood_analysis(peaks, method="gev_lmoments", return_periods=[10, 50, 100])
 table = pd.DataFrame([

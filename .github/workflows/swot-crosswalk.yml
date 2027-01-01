@@ -1,0 +1,63 @@
+name: Build NZ SWOT reach crosswalk
+
+# Versioned source data, so rebuild manually when the method or input version changes.
+# This is a screening crosswalk for VPU 514, not a global or human-verified mapping.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the complete NZ crosswalk to the Archive"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swot-crosswalk-514
+  cancel-in-progress: false
+
+jobs:
+  crosswalk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install build and Archive dependencies
+        run: >-
+          python -m pip install ".[archive,basins]" "fsspec[http]==2026.7.0"
+          "geopandas==1.1.4" "shapely==2.1.2" "pyogrio==0.13.0" "pyproj==3.7.1"
+          "numpy==1.26.4" "pandas==2.3.3"
+      - name: Read pinned inputs (116 MB VPU and one SWORD region)
+        run: python -m aquascope.archive.swot_crosswalk download
+      - name: Build the complete crosswalk and screening report
+        run: python -m aquascope.archive.swot_crosswalk build
+      - name: Keep the candidate mapping for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: swot-crosswalk-vpu514
+          path: build/swot
+          retention-days: 7
+          if-no-files-found: error
+      - name: Coverage summary
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          from aquascope.archive.swot_crosswalk import ARCHIVE_PATH
+          m = json.loads((Path("build") / ARCHIVE_PATH / "manifest.json").read_text())
+          print("## New Zealand VPU 514 / SWORD v17b\n")
+          print(m["caveat"])
+          for name, group in m["summary"]["coverage"].items():
+              print(f"\n{name}: {group['geoglows_reaches']} reaches; {group['counts']}")
+          print("\nCoverage is not positional accuracy or SWOT observation availability.")
+          PY
+      - name: Publish only the versioned NZ crosswalk
+        if: inputs.publish
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python -m aquascope.archive.swot_crosswalk publish

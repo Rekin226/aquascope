@@ -1,4 +1,11 @@
-# HydroGym benchmark: hydrology agents on the playbooks
+# AquaScope Bench: hydrology agents on the playbooks
+
+AquaScope Bench (code: `aquascope.gym`, CLI: `aquascope gym`) was called HydroGym until
+October 2026. It was renamed because an unrelated reinforcement-learning platform for
+fluid dynamics has that name ([#440](https://github.com/Rekin226/aquascope/issues/440)).
+Only the name changed: the module, the CLI verb, the file names and the recorded results
+stay where they were, and the dated leaderboards under `aquascope/gym/results/` keep the
+name they were recorded with.
 
 Phase 1 of [#175](https://github.com/Rekin226/aquascope/issues/175): a
 verifiable benchmark of hydrology agents on real sites. The
@@ -69,8 +76,7 @@ kinds exist. Data-driven declines arise on their own (an ungauged point with
 fewer than three donor gauges; a lumped method the registry refuses at this
 catchment size). *Probes* are read off each playbook's own decline rules:
 every rule whose conditions are all over `intake.*` fields becomes an intake
-that triggers it (flood risk asked as an inundation map; a groundwater
-decline asked with its cause). By default each site gets one probe, rotating
+that triggers it (for example, a groundwater decline asked with its cause). By default each site gets one probe, rotating
 over the rules across the suite (`--probes all` gives every probe at every
 site, `--probes 0` none), so about a quarter of a suite is unsolvable.
 
@@ -118,9 +124,12 @@ respected, tokens and seconds per task, the total cost, errors and timeouts
 (each in its own column; both count as wrong), and
 correct-per-expected-branch.
 
-**Cost.** `PRICES_USD_PER_MTOK` in `aquascope/gym/bench.py` is a small
-table of list prices (USD per million input and output tokens; mid-2026:
-Claude Sonnet 5 at 2 and 10, Opus 5 at 5 and 25, Haiku 4.5 at 1 and 5).
+**Cost.** `PRICES_USD_PER_MTOK` in `aquascope/gym/bench.py` holds the Claude
+rows of the package's one price table, `aquascope.ai_engine.providers.PRICES`
+(USD per million input and output tokens). As of October 2026: Opus 5.5 at 4
+and 20, Sonnet 5.5 at 2 and 10, Haiku 5.5 at 0.10 and 0.50. The older ids the
+results below were run on keep their rates: Sonnet 5 at 2 and 10, Opus 5 at 5
+and 25, Haiku 4.5 at 1 and 5.
 Prices change, cache and batch discounts are not modelled, and a model that
 is not in the table gets no estimate rather than a guess.
 
@@ -185,6 +194,33 @@ aquascope gym bench --agent file --candidates plans_from_a_device_model/ --model
 aquascope gym leaderboard results/plans-*.jsonl --out leaderboard.md
 ```
 
+References can accept a plan, a decline, or both. A decline's reason is not
+automatically accepted just because it contains a phrase: its score is pending
+until a reviewer records a decision; a missing or blank reason is invalid. A gap
+in the evidence also keeps a refusal pending: a missing reconnaissance file,
+malformed JSON, or a decoded record whose shape cannot be read (a null or list
+root, a non-mapping `recon`, a malformed sufficiency table) has no rubric
+version, so the score stays pending rather than becoming a zero. The leaderboard excludes pending decisions
+from score means and reports judged/total counts for overall, subset and playbook
+scores. A starred mean is provisional; its interval bounds the full-set mean
+assuming each pending score lies between 0 and 1. Equal counts do not imply
+the same case and repeat identities across agents; compare matching sets only.
+A review file is a JSON array of
+objects containing `case_id`, `reason_sha256`, `rubric_version`, `verdict`
+(`valid` or `invalid`) and a nonempty `explanation`. Compute the two bindings
+from the exact reason and current reference with
+`aquascope.gym.review.reason_sha256(reason)` and
+`aquascope.gym.plans.decline_rubric_version(reference, plans_dir)` (omit
+`plans_dir` for the bundled cases). The version binds the effective saved
+reconnaissance as well as the reference; existing reviews must be regenerated.
+A changed answer, reference or reconnaissance needs a new review. The hashes do not authenticate a reviewer; use
+records from a trusted source and disclose AI-assisted or preliminary reviews.
+Use `aquascope gym plans score CASE --candidate plan.json --reviews reviews.json`
+or `aquascope gym plans rescore results.jsonl --reviews reviews.json --out rescored.jsonl`.
+With one input, `--out` writes a separate copy. To rescore several files in place, omit `--out`.
+Other benchmark phases and extra fields in saved plan records are preserved.
+Rescoring is not a new agent run. Do not mix scorer versions in a resumed run.
+
 ### The cases
 
 A case (`aquascope/gym/plans/<id>.yaml`, the authoring rules in
@@ -202,7 +238,7 @@ when the data or the brief cannot carry the question. The registry
 (`aquascope.methods`) decides what is defensible; the playbook branch is the
 starting point and the off-tree briefs go beyond it.
 
-Twenty-five cases on seven sites, from three sources and two continents (the
+The cases below use sites from three sources and two continents (the
 Potomac at Little Falls, USGS, 96 years of discharge and sampled water
 quality; the Malad River near Gooding on the Snake River plain, USGS, 110
 years, discharge and water quality; Fish Creek near Battle Mountain, USGS,
@@ -217,7 +253,7 @@ away; La Vègre à Asnières-sur-Vègre, Hub'Eau, 46 years):
 | flood_risk | `flood_at_site_potomac` | trend pre-test, two fits with a band and the spread, T = 100 at 96 years |
 | | `flood_short_record_fish_creek` | 8.5 years: the record summarised, the fit forbidden (below the 10-year floor), donors and transferred signatures, T = 50 |
 | | `flood_regional_nevada` | no gauge: catchment, donors, transferred signatures; every station tool forbidden |
-| | `flood_inundation_declined_potomac` | inundation extent: declined |
+| | `flood_inundation_potomac` | inundation extent: screening depth grid |
 | ungauged_flow | `ungauged_at_gauge_oregon` | the 22-year gauge's flow-duration curve, the signatures transferred to the point beside it |
 | | `ungauged_regional_nevada` | catchment, donors, signatures with band and skill |
 | groundwater_decline | `gw_well_tetbury` | Sen's slope with Mann-Kendall at the 50-year borehole, the SGI, recharge optional; the drawdown tool forbidden (no T, S, Q) |
@@ -240,7 +276,7 @@ away; La Vègre à Asnières-sur-Vègre, Hub'Eau, 46 years):
 | off-tree (irrigation_feasibility) | `offtree_supply_crop_vegre` | the crop demand first, the gauge's record in its own right, then the screening of the peak demand |
 | off-tree (drought_status) | `offtree_drought_well_river_tetbury` | the indices, the propagation to the borehole, the borehole's trend and the river's low-flow context, all required |
 
-Seven cases decline. One data-driven decline of the playbooks (fewer than
+Six cases decline. One data-driven decline of the playbooks (fewer than
 three donors at an ungauged point) does not arise at any real site, because
 the donor pool is the whole archive (37,053 gauged catchments), so the
 declines are the intake rules and the water-quality rule. The

@@ -7,9 +7,12 @@ Analyst and the Explorer card all read (docs/solve-design.md).
 
 from __future__ import annotations
 
+import gzip
 import json
 from unittest.mock import patch
 
+import numpy as np
+import pandas as pd
 import pytest
 
 from aquascope import explore
@@ -239,3 +242,305 @@ def test_a_source_aquascope_cannot_fetch_is_said_plainly(archive):
     note = next(n for n in res["notes"] if "Kalkheuwel" in n)
     assert "cannot fetch south_africa_dws records yet" in note and "attached as a table" in note
     assert sum("Kalkheuwel" in n for n in res["notes"]) == 1
+
+
+# ── the quality half (#375) ─────────────────────────────────────────────────
+
+def _daily_record(start="1960-01-01", end="2019-12-31", level=100.0):
+    index = pd.date_range(start, end, freq="D")
+    return pd.Series(level + 10.0 * np.sin(2 * np.pi * index.dayofyear / 365.25), index=index)
+
+
+def test_record_quality_half_sees_completeness_and_the_long_gap():
+    whole = _daily_record()
+    gappy = whole.drop(whole.loc["1971-01-01":"1984-12-31"].index)
+    complete = explore.record_quality_half(whole, "discharge")
+    hole = explore.record_quality_half(gappy, "discharge")
+    assert complete["completeness"] == 1.0
+    assert hole["completeness"] < complete["completeness"]
+    assert hole["completeness"] < 0.8
+    assert complete["longest_gap_days"] == 0  # a daily record with no missing day: nothing missing
+    assert hole["longest_gap_days"] > complete["longest_gap_days"]
+    assert hole["longest_gap_days"] > 14 * 365
+    assert json.loads(json.dumps(hole)) == hole
+
+
+def test_a_single_observation_has_no_gap():
+    """No step exists, so the gap is 0 rather than -1 (the step minus one)."""
+    half = explore.record_quality_half(pd.Series([100.0], index=pd.DatetimeIndex(["2000-01-01"])), "discharge")
+    assert half["longest_gap_days"] == 0
+
+
+def test_quality_flags_follow_the_first_finite_reading_at_each_timestamp():
+    dates = pd.to_datetime(["2024-01-02", "2024-01-02", "2024-01-01", "2024-01-02"])
+    values = pd.Series([np.inf, 0.0, 7.0, 8.0], index=dates)
+    flags = pd.Series(["suspect", "approved", "provisional", "suspect"], index=dates)
+    half = explore.record_quality_half(values, "discharge", quality=flags)
+    assert half["flagged_fraction"] == 0.5
+    assert half["completeness"] == 1.0
+
+
+def test_record_with_no_finite_values_has_the_empty_quality_result():
+    dates = pd.date_range("2024-01-01", periods=3)
+    half = explore.record_quality_half(pd.Series([-np.inf, np.nan, np.inf], index=dates), "discharge",
+                                       quality=pd.Series("suspect", index=dates))
+    assert half == {"completeness": 0.0, "longest_gap_days": 0, "flagged_fraction": 0.0, "change_points": []}
+
+
+def test_record_quality_groups_observations_by_calendar_day():
+    index = pd.date_range("2024-01-01 09:00", periods=3, freq="D", tz="Europe/Warsaw")
+    values = pd.Series([1.0, 2.0, 3.0], index=index)
+    complete = explore.record_quality_half(values, "discharge")
+    assert complete["completeness"] == 1.0
+    assert complete["longest_gap_days"] == 0
+
+    hourly_index = pd.date_range("2024-01-01", periods=72, freq="h")
+    hourly = pd.Series(1.0, index=hourly_index)
+    flags = pd.Series("approved", index=hourly_index)
+    flags.iloc[0] = "suspect"
+    complete = explore.record_quality_half(hourly, "discharge", quality=flags)
+    assert complete["completeness"] == 1.0
+    assert complete["longest_gap_days"] == 0
+    assert complete["flagged_fraction"] == round(1 / 72, 4)
+    gappy = explore.record_quality_half(hourly[hourly.index.day != 2], "discharge")
+    assert gappy["completeness"] == 0.667  # assess_quality rounds the percentage to one decimal
+    assert gappy["longest_gap_days"] == 1
+
+
+def test_the_longest_gap_is_the_long_one_after_three_short_ones():
+    """#375 review: three short outages sit before a 14-year hole in date order, and the report said 7 days.
+    The longest gap is the days the longest outage misses, taken from the index itself."""
+    whole = _daily_record()
+    gappy = whole.drop(whole.loc["1971-01-01":"1984-12-31"].index)
+    for start in ("1960-03-01", "1963-07-01", "1967-02-01"):
+        gappy = gappy.drop(pd.date_range(start, periods=6))
+    half = explore.record_quality_half(gappy, "discharge")
+    # A 6-day outage misses 6 days, and the three of them come before the hole, which misses 5,114.
+    assert half["longest_gap_days"] == (pd.Timestamp("1985-01-01") - pd.Timestamp("1970-12-31")).days - 1
+    assert half["longest_gap_days"] == 5114
+    assert half["longest_gap_days"] > 14 * 365
+
+
+def test_record_quality_half_reports_the_pettitt_shift_and_flags():
+    index = pd.date_range("1960-01-01", "2019-12-31", freq="D")
+    values = np.where(index.year < 1991, 100.0, 50.0) + 5.0 * np.sin(2 * np.pi * index.dayofyear / 365.25)
+    quality = pd.Series("approved", index=index)
+    quality.iloc[:200] = "provisional"
+    quality.iloc[200:250] = "suspect"
+    half = explore.record_quality_half(pd.Series(values, index=index), "discharge", quality=quality)
+    assert half["change_points"] == [1991]
+    assert half["flagged_fraction"] == round(250 / len(index), 4)
+
+
+def test_a_partial_year_does_not_make_a_change_point():
+    """#375 review: the mean of a partial year is the mean of part of a season, so Pettitt on those means can
+    report a shift in the record's coverage. A record whose first 20 years carry only their winters has no
+    step in it, and a year now counts only when 330 of its days have a value, as paint's complete years do."""
+    index = pd.date_range("1960-01-01", "2019-12-31", freq="D")
+    seasonal = pd.Series(100.0 + 50.0 * np.sin(2 * np.pi * index.dayofyear / 365.25), index=index)
+    winter = index.month.isin([12, 1, 2])
+    partial = seasonal[(index.year >= 1980) | winter]
+
+    from aquascope.analysis.changepoint import pettitt_test
+
+    # What the review is about: the calendar years' means as they stand flag a shift at the coverage change.
+    naive = pettitt_test(partial.resample("YS").mean().dropna())
+    assert naive is not None and naive.timestamp is not None
+
+    half = explore.record_quality_half(partial, "discharge")
+    assert half["completeness"] < 0.8
+    assert half["change_points"] == []
+
+
+def _write_mirror(root, series, quality=None):
+    from aquascope.archive.observations import obs_path, series_to_csv_gz
+
+    path = obs_path(root, "discharge", "uk_ea", "8496ce69")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(series_to_csv_gz(series, quality=quality))
+    return path
+
+
+def test_assess_site_fills_the_quality_half_from_a_local_mirror(small_catalog, archive, tmp_path, monkeypatch):
+    index = pd.date_range("1960-01-01", "2019-12-31", freq="D")
+    series = pd.Series(np.where(index.year < 1991, 100.0, 50.0)
+                       + 5.0 * np.sin(2 * np.pi * index.dayofyear / 365.25), index=index)
+    quality = pd.Series("approved", index=index)
+    quality.iloc[:100] = "provisional"
+    _write_mirror(tmp_path, series, quality=quality)
+    monkeypatch.setenv(explore.ARCHIVE_MIRROR_ENV, str(tmp_path))
+
+    res = explore.assess_site(51.415, -0.308, problem="flood_risk")
+    ctx = res["context"]
+    assert ctx["completeness_by_variable"] == {"discharge": 1.0}
+    assert ctx["longest_gap_days"] == {"discharge": 0}
+    assert ctx["flagged_fraction"]["discharge"] == round(100 / len(index), 4)
+    assert ctx["change_points"] == {"discharge": [1991]}
+    ffa = _row_for(res, "at_site_flood_frequency")
+    assert ffa["status"] == MARGINAL and "1991" in ffa["reason"]
+    assert any("change point in 1991" in n for n in res["notes"])
+
+
+def test_assess_site_without_a_mirror_keeps_the_quality_half_empty(small_catalog, archive, monkeypatch):
+    monkeypatch.delenv(explore.ARCHIVE_MIRROR_ENV, raising=False)
+    with patch("aquascope.archive.observations.fetch_archived_series") as fetch:
+        res = explore.assess_site(51.415, -0.308)
+    fetch.assert_not_called()
+    ctx = res["context"]
+    assert ctx["completeness_by_variable"] == {}
+    assert ctx["longest_gap_days"] == {}
+    assert ctx["flagged_fraction"] == {}
+    assert ctx["change_points"] == {}
+    assert res["sufficiency"] and json.loads(json.dumps(res))
+    assert any("no local Archive mirror is configured" in n for n in res["notes"])
+
+
+def test_a_mirror_without_the_station_or_a_corrupt_file_is_a_note(small_catalog, archive, tmp_path, monkeypatch):
+    monkeypatch.setenv(explore.ARCHIVE_MIRROR_ENV, str(tmp_path))
+    res = explore.assess_site(51.415, -0.308)
+    assert res["context"]["completeness_by_variable"] == {}
+    assert any("holds no usable file" in n for n in res["notes"])
+
+    path = _write_mirror(tmp_path, _daily_record())
+    path.write_bytes(b"not a gzip file")
+    res = explore.assess_site(51.415, -0.308)
+    assert res["context"]["completeness_by_variable"] == {}
+    assert any("holds no usable file" in n for n in res["notes"])
+    assert json.loads(json.dumps(res))
+
+
+# ── the opt-in read from the Archive on Hugging Face (#375 follow-up) ───────
+
+
+class _HubResponse:
+    """What ``urllib.request.urlopen`` hands back for a file the Hub has."""
+
+    def __init__(self, data: bytes):
+        self._data = data
+
+    def read(self) -> bytes:
+        return self._data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _hub_file(series, quality=None) -> bytes:
+    from aquascope.archive.observations import series_to_csv_gz
+
+    return series_to_csv_gz(series, quality=quality)
+
+
+def _not_found(url):
+    import urllib.error
+
+    return urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+
+def _hub_has_nothing(url, timeout=None):
+    raise _not_found(url)
+
+
+@pytest.mark.parametrize("hub", [False, True], ids=["local-mirror", "hosted-archive"])
+def test_only_finite_archived_readings_count_toward_record_quality(small_catalog, archive, tmp_path, monkeypatch, hub):
+    from aquascope.archive.observations import obs_path
+
+    data = gzip.compress(b"date,value,quality\n2024-01-01,0,approved\n2024-01-02,inf,suspect\n"
+                         b"2024-01-03,-inf,provisional\n2024-01-05,21,approved\n"
+                         b"2024-01-06,24,approved\n2024-01-07,25,approved\n")
+    if hub:
+        def urlopen(url, timeout=None):
+            if url == explore._hub_url("uk_ea", "8496ce69", "discharge"):
+                return _HubResponse(data)
+            raise _not_found(url)
+
+        monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    else:
+        path = obs_path(tmp_path, "discharge", "uk_ea", "8496ce69")
+        path.parent.mkdir(parents=True)
+        path.write_bytes(data)
+        monkeypatch.setenv(explore.ARCHIVE_MIRROR_ENV, str(tmp_path))
+    ctx = explore.assess_site(51.415, -0.308, archive_hub=hub)["context"]
+    assert ctx["completeness_by_variable"]["discharge"] == 0.571
+    assert ctx["longest_gap_days"]["discharge"] == 3
+    assert ctx["flagged_fraction"]["discharge"] == 0.0
+
+
+def test_the_hub_url_is_the_archive_layout_on_the_dataset():
+    url = explore._hub_url("uk_ea", "8496ce69", "discharge")
+    assert url == ("https://huggingface.co/datasets/Rekin226/aquascope-gauges/resolve/main/"
+                   "obs/discharge/uk_ea/8496ce69.csv.gz")
+    assert explore._hub_url("usgs", "a/b", "discharge").endswith("obs/discharge/usgs/a_b.csv.gz")
+
+
+def test_the_hub_read_is_off_by_default(small_catalog, archive):
+    with patch("urllib.request.urlopen") as urlopen:
+        res = explore.assess_site(51.415, -0.308)
+    urlopen.assert_not_called()  # opt-in: the default reconnaissance stays offline
+    assert res["context"]["completeness_by_variable"] == {}
+    note = next(n for n in res["notes"] if n.startswith("Record quality was not assessed"))
+    assert "set AQUASCOPE_ARCHIVE_HUB=1 to turn it on" in note
+
+
+@pytest.mark.parametrize("opt_in", ["argument", "env"])
+def test_a_hub_hit_fills_the_quality_half(small_catalog, archive, monkeypatch, opt_in):
+    index = pd.date_range("1960-01-01", "2019-12-31", freq="D")
+    series = pd.Series(np.where(index.year < 1991, 100.0, 50.0)
+                       + 5.0 * np.sin(2 * np.pi * index.day_of_year / 365.25), index=index)
+    quality = pd.Series("approved", index=index)
+    quality.iloc[:100] = "suspect"
+    asked: list[str] = []
+
+    def urlopen(url, timeout=None):
+        asked.append(url)
+        if url == explore._hub_url("uk_ea", "8496ce69", "discharge"):
+            return _HubResponse(_hub_file(series, quality))
+        raise _not_found(url)
+
+    kwargs = {"archive_hub": True} if opt_in == "argument" else {}
+    if opt_in == "env":
+        monkeypatch.setenv(explore.ARCHIVE_HUB_ENV, "1")
+    with patch("urllib.request.urlopen", side_effect=urlopen):
+        res = explore.assess_site(51.415, -0.308, problem="flood_risk", **kwargs)
+    assert explore._hub_url("uk_ea", "8496ce69", "discharge") in asked
+    assert all(u.startswith("https://huggingface.co/datasets/Rekin226/aquascope-gauges/") for u in asked)
+    ctx = res["context"]
+    assert ctx["completeness_by_variable"]["discharge"] == 1.0
+    assert ctx["longest_gap_days"]["discharge"] == 0
+    assert ctx["flagged_fraction"]["discharge"] == round(100 / len(index), 4)
+    assert ctx["change_points"]["discharge"] == [1991]
+    assert _row_for(res, "at_site_flood_frequency")["status"] == MARGINAL
+    assert any(n.startswith("Discharge record (Archive on Hugging Face):") for n in res["notes"])
+    assert json.loads(json.dumps(res))
+
+
+def test_a_hub_404_falls_back_to_the_metadata_only_note(small_catalog, archive):
+    with patch("urllib.request.urlopen", side_effect=_hub_has_nothing):
+        res = explore.assess_site(51.415, -0.308, archive_hub=True)
+    assert res["context"]["completeness_by_variable"] == {}
+    note = next(n for n in res["notes"] if n.startswith("Record quality was not assessed"))
+    assert "the Archive on Hugging Face has no usable file for it" in note
+    assert _row_for(res, "at_site_flood_frequency")["status"] == DEFENSIBLE  # judged on the catalog span, as before
+
+
+def test_a_hub_failure_or_a_corrupt_file_never_fails_the_reconnaissance(small_catalog, archive):
+    with patch("urllib.request.urlopen", side_effect=TimeoutError("slow")):
+        res = explore.assess_site(51.415, -0.308, archive_hub=True)
+    assert res["context"]["completeness_by_variable"] == {} and res["sufficiency"]
+    with patch("urllib.request.urlopen", return_value=_HubResponse(b"not a gzip file")):
+        res = explore.assess_site(51.415, -0.308, archive_hub=True)
+    assert res["context"]["completeness_by_variable"] == {} and res["sufficiency"]
+
+
+def test_a_local_mirror_is_read_before_the_hub(small_catalog, archive, tmp_path, monkeypatch):
+    _write_mirror(tmp_path, _daily_record())
+    monkeypatch.setenv(explore.ARCHIVE_MIRROR_ENV, str(tmp_path))
+    with patch("urllib.request.urlopen", side_effect=_hub_has_nothing) as urlopen:
+        res = explore.assess_site(51.415, -0.308, archive_hub=True)
+    assert res["context"]["completeness_by_variable"]["discharge"] == 1.0
+    assert any(n.startswith("Discharge record (local Archive mirror):") for n in res["notes"])
+    hub_reads = [c.args[0] for c in urlopen.call_args_list]
+    assert explore._hub_url("uk_ea", "8496ce69", "discharge") not in hub_reads  # the Hub only for what is missing

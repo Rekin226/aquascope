@@ -29,7 +29,7 @@ picks anthropic / openai / groq / nvidia / huggingface / mistral / openrouter /
 ollama (defaults from the environment, scanned in that order), `--model`
 overrides the default model, `--max-steps` bounds the tool loop. Works with any
 OpenAI-compatible endpoint that supports tool calling, and with Anthropic's
-Messages API: `--provider anthropic` defaults to `claude-opus-5`, and
+Messages API: `--provider anthropic` defaults to `claude-opus-5-5`, and
 `AQUASCOPE_LLM_EFFORT` (`low` to `max`) sets how hard Claude thinks per step.
 An identity-linked key that can act in several workspaces also needs
 `ANTHROPIC_WORKSPACE_ID` (the `wrkspc_...` id from the console), which is sent
@@ -58,7 +58,7 @@ else that speaks the chat-completions protocol.
 
 | Provider | ID | Environment Variable | Default Model | Free Tier / Trial | Browser (Explorer) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Anthropic** | `anthropic` | `ANTHROPIC_API_KEY` | `claude-opus-5` | Paid | Yes |
+| **Anthropic** | `anthropic` | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | Paid | Yes |
 | **OpenAI** | `openai` | `OPENAI_API_KEY` | `gpt-4o-mini` | Paid | Yes |
 | **Groq** | `groq` | `GROQ_API_KEY` | `openai/gpt-oss-120b` | Free tier (~1,000 req/day) | Yes |
 | **NVIDIA Build** | `nvidia` | `NVIDIA_API_KEY` | `openai/gpt-oss-120b` | 1,000 trial credits on signup | No (CORS restricted; CLI only) |
@@ -221,11 +221,21 @@ Every answer now also comes with the steps that produced it:
 
 ```bash
 aquascope ask "What is the 100-year flood of the Thames at Kingston?" --study study.yaml
+aquascope run study.yaml --dry-run
 aquascope run study.yaml --out results/
 ```
 
+`--dry-run` lists the steps without running them. It reports every unknown tool
+name, including ones in fallback steps, and exits with a nonzero status if it finds any.
+
 `aquascope run` calls the same tools with the same arguments, with no model in
 the loop, and writes `report.md`, `manifest.json` (aquascope version, times and
-a hash per step, so drift is visible) and `results.json`. The model writes the
+a hash per step, so drift is visible) and `results.json`. When a fallback runs,
+its tool, arguments, result hash, error and gates are recorded under the primary
+step's `fallback` entry in the manifest. The model writes the
 study; the engine runs the study. That is the reproducible unit, and it is what
 the declarative runner of #54 was for.
+
+For a version 2 or later plan, `results/study.yaml` records the outcome of each
+step reached during this run, including why a step with a failed dependency was skipped.
+If a gate stops the run, later steps stay in the plan with no result entry.

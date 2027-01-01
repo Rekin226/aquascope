@@ -8,7 +8,41 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
-from aquascope.utils.http_client import CachedHTTPClient
+from aquascope.utils.http_client import CachedHTTPClient, RateLimitedError, _EmscriptenResponse
+
+
+@pytest.mark.parametrize("status", [400, 503])
+@pytest.mark.parametrize("method", ["get_json", "get_text", "post_json"])
+def test_browser_http_error_retains_response(tmp_path, status, method):
+    with CachedHTTPClient(cache_dir=tmp_path, retries=1) as client:
+        client._client.close()
+        client._client = MagicMock()
+        response = _EmscriptenResponse(status, {"content-type": "application/json"}, '{"error":"detail"}',
+                                       "https://example.test/data", "POST" if method == "post_json" else "GET")
+        client._client.get.return_value = response
+        client._client.post.return_value = response
+        with pytest.raises(RuntimeError) as caught:
+            getattr(client, method)("https://example.test/data")
+        cause = caught.value.__cause__
+        assert isinstance(cause, httpx.HTTPStatusError)
+        assert cause.response.status_code == status
+        assert cause.request.method == ("POST" if method == "post_json" else "GET")
+        assert cause.response.json() == {"error": "detail"}
+        assert not list(tmp_path.iterdir())
+
+
+def test_browser_rate_limit_keeps_retry_after(tmp_path):
+    with CachedHTTPClient(cache_dir=tmp_path, retries=1) as client:
+        client._client.close()
+        client._client = MagicMock()
+        client._client.get.return_value = _EmscriptenResponse(
+            429, {"Retry-After": "3600"}, "", "https://example.test/data",
+        )
+        with pytest.raises(RateLimitedError) as caught:
+            client.get_json("https://example.test/data")
+        assert caught.value.retry_after == 3600
+        assert isinstance(caught.value, RuntimeError)
+        assert client._client.get.call_count == 1
 
 
 def _fake_response(text: str, content_type: str = "text/csv") -> MagicMock:

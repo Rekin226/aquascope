@@ -1,4 +1,4 @@
-# HydroGym Phase 2 reference plan; the authoring rules are in _authoring.yaml.
+# AquaScope Bench Phase 2 reference plan; the authoring rules are in _authoring.yaml.
 # A rain gauge with 35 years at the point and ERA5 temperature reachable: SPI and SPEI with their divergence, and
 # the well and the river within reach add the propagation and the low-flow context.
 id: drought_gauge_tetbury
@@ -23,9 +23,9 @@ steps:
   - tool: drought_indices
     method: spei
     gates:
-      - {check: min_years, path: years}
+      - {check: min_years, path: spei_years}
       - {check: not_empty, path: indices}
-      - {check: not_empty, path: current.spei}
+      - {check: min_samples, path: spei_samples}
   - tool: low_flow_context
     method: low_flow_frequency
     optional: true

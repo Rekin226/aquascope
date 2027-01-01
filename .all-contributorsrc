@@ -57,7 +57,9 @@
       "profile": "https://github.com/laishettikarthik-tech",
       "contributions": [
         "code",
-        "bug"
+        "bug",
+        "doc",
+        "plugin"
       ]
     },
     {
@@ -68,7 +70,9 @@
       "contributions": [
         "plugin",
         "code",
-        "test"
+        "test",
+        "data",
+        "doc"
       ]
     },
     {
@@ -324,7 +328,8 @@
       "profile": "https://github.com/Berserker-GM",
       "contributions": [
         "code",
-        "test"
+        "test",
+        "research"
       ]
     },
     {
@@ -344,6 +349,164 @@
       "contributions": [
         "code",
         "test"
+      ]
+    },
+    {
+      "login": "Duo-ee",
+      "name": "Duo",
+      "avatar_url": "https://avatars.githubusercontent.com/u/113885053?v=4",
+      "profile": "https://github.com/Duo-ee",
+      "contributions": [
+        "doc",
+        "code",
+        "test",
+        "review",
+        "research"
+      ]
+    },
+    {
+      "login": "Ikaly03",
+      "name": "Francklin03",
+      "avatar_url": "https://avatars.githubusercontent.com/u/342365651?v=4",
+      "profile": "https://github.com/Ikaly03",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "sanchezhenrique",
+      "name": "Henrique Sanchez",
+      "avatar_url": "https://avatars.githubusercontent.com/u/132634883?v=4",
+      "profile": "https://github.com/sanchezhenrique",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "EricCL6",
+      "name": "EricCosta",
+      "avatar_url": "https://avatars.githubusercontent.com/u/82791557?v=4",
+      "profile": "https://github.com/EricCL6",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "slotadavid",
+      "name": "Dávid Slota",
+      "avatar_url": "https://avatars.githubusercontent.com/u/175992335?v=4",
+      "profile": "https://github.com/slotadavid",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "yspread",
+      "name": "Rafael Pavon Diesner",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203701901?v=4",
+      "profile": "https://github.com/yspread",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "chenyangsu",
+      "name": "Chen-Yang Su",
+      "avatar_url": "https://avatars.githubusercontent.com/u/38952877?v=4",
+      "profile": "https://chenyangsu.github.io/",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "malakmilib14-oss",
+      "name": "malakmilib14-oss",
+      "avatar_url": "https://avatars.githubusercontent.com/u/235103754?v=4",
+      "profile": "https://github.com/malakmilib14-oss",
+      "contributions": [
+        "test"
+      ]
+    },
+    {
+      "login": "m0nnet225",
+      "name": "Monnet",
+      "avatar_url": "https://avatars.githubusercontent.com/u/329922339?v=4",
+      "profile": "https://github.com/m0nnet225",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "priyanshiranawat15",
+      "name": "priyanshiranawat15",
+      "avatar_url": "https://avatars.githubusercontent.com/u/147159890?v=4",
+      "profile": "https://github.com/priyanshiranawat15",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "Mohith-Kumar28",
+      "name": "Mohith-Kumar28",
+      "avatar_url": "https://avatars.githubusercontent.com/u/83702382?v=4",
+      "profile": "https://github.com/Mohith-Kumar28",
+      "contributions": [
+        "code",
+        "test",
+        "bug"
+      ]
+    },
+    {
+      "login": "Bhishamt",
+      "name": "Bhisham Thakur",
+      "avatar_url": "https://avatars.githubusercontent.com/u/122654952?v=4",
+      "profile": "https://bhisham-three.vercel.app/",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "NicoACloutier",
+      "name": "Nicolas Antonio Cloutier",
+      "avatar_url": "https://avatars.githubusercontent.com/u/109252777?v=4",
+      "profile": "https://github.com/NicoACloutier",
+      "contributions": [
+        "code",
+        "bug"
+      ]
+    },
+    {
+      "login": "CalibratedGhosts",
+      "name": "CalibratedGhosts",
+      "avatar_url": "https://avatars.githubusercontent.com/u/261813947?v=4",
+      "profile": "https://github.com/CalibratedGhosts",
+      "contributions": [
+        "doc",
+        "code"
+      ]
+    },
+    {
+      "login": "thsekopo-commits",
+      "name": "theo sekopo",
+      "avatar_url": "https://avatars.githubusercontent.com/u/243990903?v=4",
+      "profile": "https://github.com/thsekopo-commits",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "SHOOP111",
+      "name": "SHOOP111",
+      "avatar_url": "https://avatars.githubusercontent.com/u/223342281?v=4",
+      "profile": "https://github.com/SHOOP111",
+      "contributions": [
+        "code"
       ]
     }
   ],

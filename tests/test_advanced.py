@@ -59,6 +59,18 @@ def test_a_clean_record_reads_stationary(record):
     json.dumps(out)  # JSON-safe
 
 
+@pytest.mark.parametrize("series", ["annual_max", "annual_mean"])
+def test_change_points_keeps_gaps_in_the_annual_trend(record, series):
+    days = pd.date_range("2000-01-01", "2018-12-31", freq="D")
+    days = days[days.year % 2 == 0]
+    record["gaps"] = pd.Series(11.0 + (days.year - 2000), index=days)
+    out = adv.change_points("usgs", "gaps", series=series)
+    assert out["n"] == 10
+    # Two units per retained observation, one per calendar year, on a mean of 20.
+    assert out["mann_kendall"]["sen_slope_per_year"] == pytest.approx(1.0)
+    assert out["mann_kendall"]["sen_slope_pct_per_decade"] == pytest.approx(50.0)
+
+
 def test_a_step_change_is_found_near_its_year(record):
     record["step"] = _daily(60, shift_at=30, shift=0.8, seed=4)
     out = adv.change_points("usgs", "step")

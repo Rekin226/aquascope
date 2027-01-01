@@ -163,13 +163,24 @@ every month on record and every finding says "Not this event": it tells where fl
 have been seen, not whether this event was modelled right. A check says it was skipped
 when the file cannot answer it (no bed levels, no time steps, no volume accounting).
 
-The checks are code. With the on-device model, or a key in Ask, a model only orders the
-findings and words them, writing each number as a placeholder (`{f3}`) that code fills
-in; Explain's claim lock (`aquascope.map_explain.claim_lock`) refuses wording with any
-other number or with a sign or a digit set against a placeholder ("-{f3}", "{f3}0",
-`placeholder_touches`, the check Explain and Scout make too), and a ranking word the rules
-wording does not use is refused too. Without a
-model, the package's templates say it.
+The checks are code, and so is every word of a pin. With the on-device model, or a key in
+Ask, the model picks and the code writes (#590): the model decides which findings to pin,
+in what order, and which of three fixed wordings of each to show (`review_variants`: `a` the
+rules' title and reason, `b` the check's name over the same reason, `c` the rules' title over
+the reason's first sentence). Its reply is a JSON object held to a schema whose values are
+enums, the finding ids and the variant ids (`review_schema`, passed to Chrome as
+`responseConstraint`). It cannot change a value, a count, a bound, a severity or a "not": "Two
+cells", "the deepest water is 17.1 m" without "in this part of the mesh", or "check if this depth
+is expected" cannot reach a pin. A problem is pinned even when the model leaves it out; the
+other findings it leaves out are said in the line ("2 findings not pinned"), and the legend's
+list of checks keeps every one. So is a finding the question names: "is the model stable?",
+"are there any numerical instabilities in this run?" and "is there flicker?" pin the wet and dry
+flicker findings too (#646), since they are what was asked about (`named_findings`, and the
+words reach the prompt as well). The review's counts are always the rules' counts. A reply
+outside the schema is refused whole (`aquascope.map_pick.pick`), the line says so in one short
+sentence, and every finding is pinned in the rules' order and wording. The older wording checks
+(`negation_flip`, Explain's `claim_lock`) stay as a second line of defence: the tests hold every
+variant to them. Without a model, the package's templates say it.
 
 ```bash
 aquascope mesh review my_run.p01.hdf             # with observed floods and gauges
@@ -190,7 +201,10 @@ m.close()
 
 In the Explorer, **Review these results** on the model's legend row (or "review my model"
 in Ask the map) drops the findings as numbered pins coloured by severity, flags the cells
-each one is about, and lists the checks under the legend row. Every pin is in the action
+each one is about, and lists the checks under the legend row. The line under the bar names
+the file reviewed. From Ask the map the review is of the model on screen: with a MODFLOW
+model there (which it does not read) or the mesh out of view, the line says so instead of
+reviewing a mesh out of sight; the legend row's button reviews its own mesh wherever the map is. Every pin is in the action
 log: undo one and its flags go with it. The file stays in the browser; the radar and news
 floods come from the Archive's context mirror and the gauge records from the Archive (or
 the agency).

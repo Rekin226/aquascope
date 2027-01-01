@@ -87,6 +87,24 @@ only these paths in the Archive dataset:
 A `smoke` run takes a few gauges per source and never publishes. Locally:
 `python -m aquascope.bulletin build --archive DIR --out DIR [--month YYYY-MM]`.
 
+## The observed year (annual edition)
+
+Once a year the same machinery writes the year as a whole (#895,
+`aquascope.bulletin_year`): each gauge's mean flow over the calendar year (at least 330
+days) ranked against its other years that also have 330 days, in the same five classes,
+per country and basin. Each classed gauge also gets the year's highest-flow day and its
+longest low-flow spell: the most consecutive days below its own 10th percentile of daily
+flow in the other years (a missing day ends a spell). The bulletin puts its shares next
+to WMO's State of Global Water Resources, which are modelled shares of basin area, and
+says which countries the gauges are in: they are shares of gauges, not global shares.
+
+It is built from the mirror only (no agency top-up), on 6 January for the year before,
+and written to `bulletins/<YYYY>/` with the same five files (`status.parquet` adds
+`peak_date`, `peak_value`, `low_flow_threshold`, `spell_days`, `spell_start`,
+`spell_end`). `bulletins/index.json` lists it under `years` (and `latest_year`); `latest`
+and `months` stay the months. Locally:
+`python -m aquascope.bulletin build --archive DIR --out DIR --year YYYY`.
+
 ## Data and licences
 
 Only sources whose terms ask for nothing beyond attribution are used (public domain,

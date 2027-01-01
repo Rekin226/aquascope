@@ -29,6 +29,7 @@ All notable changes to AquaScope are documented here.
   deliverables now name v1.8.0's Zenodo DOI (10.5281/zenodo.25745093).
 - **Net longwave radiation cites the daily equation**: `eto.net_longwave_radiation` now refers to ASCE-EWRI (2005) Eq. 18
   for its 0.3-1.0 bound on `Rs/Rso`. Eq. 45, cited in 1.8.0, is the hourly form with the same limits, so no value changes.
+- The Brazil ANA harvest keeps the previous station catalog if an ArcGIS query returns an error or a page without a valid feature list.
 
 ## [1.8.0] - 2026-12-29
 

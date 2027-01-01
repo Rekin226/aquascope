@@ -81,6 +81,19 @@ def test_drought_indices_for_the_era5_cell():
     assert any("ERA5 cell" in n for n in out["notes"])
 
 
+def test_drought_temperature_trend_keeps_incomplete_years_as_gaps(monkeypatch):
+    def weather(*args, **kwargs):
+        frame = ERA5.loc["1986":"2025"].copy()
+        frame["temperature_2m_mean"] = 10 + 0.1 * (frame.index.year - 1986)
+        frame.loc[(frame.index.year % 2 == 1) & (frame.index.month == 6), "temperature_2m_mean"] = np.nan
+        return frame, {"source": "synthetic"}
+
+    monkeypatch.setattr(pr, "era5_daily", weather)
+    out = pr.drought_indices(51.4, -0.3, pet="none", timescales=[1])
+    assert out["temperature"]["n_years"] == 20
+    assert out["temperature"]["trend_c_per_decade"] == pytest.approx(1.0)
+
+
 def test_drought_indices_at_a_rain_gauge_uses_its_record_and_era5_pet():
     out = pr.drought_indices(51.4, -0.3, source="uk_ea", station_id="R1", timescales=[3, 12])
     _strict(out)

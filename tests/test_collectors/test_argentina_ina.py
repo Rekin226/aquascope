@@ -55,3 +55,13 @@ def test_collects_daily_mean_discharge():
     ]
     records = _collect(client)
     assert [r.discharge_cms for r in records] == [47850.6]
+
+
+def test_non_public_station_returns_empty():
+    client = MagicMock()
+    private = {**_series(19, 1), "estacion": {**STATION, "public": False}}
+    client.get_json.side_effect = [
+        {"rows": [private]},
+        [{"timestart": "2026-12-31T03:00:00.000Z", "valor": 8.38}],
+    ]
+    assert _collect(client) == []

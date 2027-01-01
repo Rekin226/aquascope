@@ -49,7 +49,7 @@ class ArgentinaINACollector(BaseCollector):
 
     def normalise(self, raw: dict[str, Any]) -> Sequence[WaterLevelReading | StreamflowReading]:
         station = raw["station"]
-        if not station:
+        if not station or station.get("public") is False:
             return []
         lon, lat = station["geom"]["coordinates"]
         common = {

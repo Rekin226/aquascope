@@ -508,6 +508,16 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "fuleinist",
+      "name": "Chris Chen",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1163738?v=4",
+      "profile": "https://github.com/fuleinist",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "commitType": "docs"

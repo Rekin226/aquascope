@@ -22,6 +22,9 @@ All notable changes to AquaScope are documented here.
 - **Blocked-collector classification** (#897, steps 1-2): a blocked-sources list and a BLOCKED outcome in the collector sweep.
 
 ### Fixed
+- **SWOT crosswalk lookups no longer re-download the tables on every call**: `lookup_swot_reach` caches the parsed
+  crosswalk and candidate tables in memory per base URL, so repeat lookups in one process reuse them. An injected
+  client still bypasses the cache, and the hash and schema checks still run on first load.
 - The Brazil ANA credentials test no longer fails when ANA environment variables are set locally.
 - **Flow duration curves** now select the correct discharge at exact percentile boundaries such as Q29 with 100 observations.
 - Low-flow statistics preserve missing calendar days when forming n-day averages, so gaps cannot join separate observations into a false low-flow window.

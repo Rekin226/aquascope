@@ -48,6 +48,9 @@ class LocalClient:
     def get_json(self, url):
         return json.loads(self.get_bytes(url))
 
+    def close(self):
+        pass
+
 
 @pytest.mark.parametrize("river_id,status,sword_id,n", [
     (570000001, "matched", "57200000011", 1),
@@ -70,6 +73,42 @@ def test_lookup_keeps_screening_evidence(published, river_id, status, sword_id, 
         assert result["candidates"][0]["near_points"] == 5
     json.dumps(result, allow_nan=False)
     assert all("archive.test/" in url for url in client.calls)  # No Hydrocron calls, even for a match.
+
+
+def test_lookup_caches_downloads_per_base_url(published, monkeypatch):
+    sw._load_crosswalk.cache_clear()
+    clients = []
+
+    def fake_client(**kwargs):
+        client = LocalClient(published)
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(sw, "CachedHTTPClient", fake_client)
+    try:
+        first = sw.lookup_swot_reach(570000001, base_url="https://archive.test")
+        second = sw.lookup_swot_reach(570000002, base_url="https://archive.test/")
+        assert first["status"] == "matched"
+        assert second["status"] == "ambiguous"
+        assert len(clients) == 1
+        assert len(clients[0].calls) == 3
+        # A different base URL is a different cache entry. LocalClient cannot
+        # resolve the foreign host, but a second client must be constructed.
+        with pytest.raises(FileNotFoundError):
+            sw.lookup_swot_reach(570000001, base_url="https://other.test")
+        assert len(clients) == 2
+    finally:
+        sw._load_crosswalk.cache_clear()
+
+
+def test_lookup_with_injected_client_bypasses_cache(published, monkeypatch):
+    sw._load_crosswalk.cache_clear()
+    monkeypatch.setattr(sw, "CachedHTTPClient", lambda **kw: pytest.fail("Unexpected network client"))
+    client = LocalClient(published)
+    result = sw.lookup_swot_reach(570000001, base_url="https://archive.test", client=client)
+    assert result["status"] == "matched"
+    assert len(client.calls) == 3
+    assert sw._load_crosswalk.cache_info().currsize == 0
 
 
 def test_corrupt_archive_is_not_a_match(published):

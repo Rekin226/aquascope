@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import gzip
 import hashlib
 import io
@@ -323,6 +324,28 @@ def publish_crosswalk(out: str | Path, repo_id: str = DEFAULT_REPO_ID) -> str:
                           commit_message="Publish screened VPU 514 GEOGLOWS v2 / SWORD v17b crosswalk"))
 
 
+@functools.lru_cache(maxsize=4)
+def _load_crosswalk(base: str) -> tuple[dict[str, Any], tuple[dict[str, str], ...], tuple[dict[str, str], ...]]:
+    """Download and parse the crosswalk tables once per base URL per process."""
+    client = CachedHTTPClient(
+        cache_dir=Path("data/cache/swot-crosswalk"),
+        cache_ttl_seconds=86400,
+        retries=1,
+    )
+    try:
+        manifest = client.get_json(f"{base}/manifest.json")
+        if manifest.get("schema_version") != 1 or manifest.get("input_sha256") != INPUT_SHA256:
+            raise ValueError("Unsupported SWOT crosswalk version")
+        tables = []
+        for name in ("crosswalk.csv.gz", "candidates.csv.gz"):
+            data = client.get_bytes(f"{base}/{name}")
+            _check_hash(data, manifest["files"][name]["sha256"], name)
+            tables.append(tuple(csv.DictReader(io.StringIO(gzip.decompress(data).decode("utf-8")))))
+    finally:
+        client.close()
+    return manifest, tables[0], tables[1]
+
+
 def lookup_swot_reach(
     river_id: int | str, *, base_url: str = f"https://huggingface.co/datasets/{DEFAULT_REPO_ID}/resolve/main",
     client: CachedHTTPClient | None = None,
@@ -339,10 +362,9 @@ def lookup_swot_reach(
         raise ValueError("Expected a nine-digit GEOGLOWS river ID, not a SWORD reach ID")
     river_id = str(river_id)
     base = f"{base_url.rstrip('/')}/{ARCHIVE_PATH}"
-    owns_client = client is None
     if client is None:
-        client = CachedHTTPClient(cache_dir=Path("data/cache/swot-crosswalk"), cache_ttl_seconds=86400, retries=1)
-    try:
+        manifest, crosswalk_rows, candidate_rows = _load_crosswalk(base)
+    else:
         manifest = client.get_json(f"{base}/manifest.json")
         if manifest.get("schema_version") != 1 or manifest.get("input_sha256") != INPUT_SHA256:
             raise ValueError("Unsupported SWOT crosswalk version")
@@ -351,12 +373,10 @@ def lookup_swot_reach(
             data = client.get_bytes(f"{base}/{name}")
             _check_hash(data, manifest["files"][name]["sha256"], name)
             tables.append(list(csv.DictReader(io.StringIO(gzip.decompress(data).decode("utf-8")))))
-    finally:
-        if owns_client:
-            client.close()
-    row = next((r for r in tables[0] if r["river_id"] == river_id), None)
+        crosswalk_rows, candidate_rows = tables
+    row = next((r for r in crosswalk_rows if r["river_id"] == river_id), None)
     evidence = []
-    for r in tables[1]:
+    for r in candidate_rows:
         if r["river_id"] == river_id:
             evidence.append({"sword_id": r["sword_id"], "river_name": r["river_name"],
                              "sword_km2": _finite(r["sword_km2"]), "area_ratio": _finite(r["area_ratio"]),

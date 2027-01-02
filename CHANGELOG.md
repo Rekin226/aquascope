@@ -8,6 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- Added `argentina_ina`: river stage and daily mean discharge from Argentina's INA a5 API (#929).
 - **Ghana hourly rainfall** (#922) adds `ghana_gmet` for GMet WIS2 SYNOP observations. Each reading uses the UTC report time and keeps the hour it covers. Gaps stay missing.
 - **Singapore NEA rainfall** (#927) adds five-minute totals from individual gauges to Python, the CLI and the dashboard.
   Request the latest snapshot or all pages of a Singapore date range, optionally filtered by station or bounding box.

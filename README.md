@@ -632,6 +632,9 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
       <td align="center" valign="top" width="20%"><a href="https://github.com/SHOOP111"><img src="https://avatars.githubusercontent.com/u/223342281?v=4&size=100" width="100px" height="100px" alt="SHOOP111"/><br /><sub><b>SHOOP111</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=SHOOP111" title="Code">💻</a></td>
       <td align="center" valign="top" width="20%"><a href="https://github.com/fuleinist"><img src="https://avatars.githubusercontent.com/u/1163738?v=4&size=100" width="100px" height="100px" alt="Chris Chen"/><br /><sub><b>Chris Chen</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=fuleinist" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=fuleinist" title="Tests">⚠️</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="20%"><a href="https://arxiv.org/abs/2507.08943"><img src="https://avatars.githubusercontent.com/u/187562243?v=4&size=100" width="100px" height="100px" alt="Vitor Cardim Menezes"/><br /><sub><b>Vitor Cardim Menezes</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=cardimvitor" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/commits?author=cardimvitor" title="Tests">⚠️</a></td>
+    </tr>
   </tbody>
 </table>
 

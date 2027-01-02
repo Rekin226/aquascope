@@ -188,7 +188,9 @@ class TestBrazilANAFetchRaw:
         with pytest.raises(ValueError):
             collector.fetch_raw()
 
-    def test_fetch_raw_requires_credentials(self):
+    def test_fetch_raw_requires_credentials(self, monkeypatch):
+        monkeypatch.delenv("ANA_HIDROWEB_IDENTIFICADOR", raising=False)
+        monkeypatch.delenv("ANA_HIDROWEB_SENHA", raising=False)
         collector = BrazilANACollector(client=MagicMock())
         with pytest.raises(RuntimeError):
             collector.fetch_raw(station_ids=["15400000"])

@@ -58,6 +58,7 @@ class AquaScopePlugin:
         self.station_list = None
         self.details = None
         self.features = []
+        self.provider = None
 
     def initGui(self):  # noqa: N802
         """Create the plugin interface."""
@@ -107,9 +108,55 @@ class AquaScopePlugin:
         )
 
         self.load_catalog()
+        self._setup_processing()
+
+    def _setup_processing(self):
+        """Register analysis algorithms when aquascope.api can be imported."""
+        from .analysis import analysis_available, unavailable_message
+
+        if not analysis_available():
+            self.iface.messageBar().pushMessage(
+                "AquaScope",
+                unavailable_message(),
+                level=Qgis.Info,
+                duration=8,
+            )
+            return
+
+        try:
+            from qgis.core import QgsApplication
+
+            from .processing import AquaScopeProvider
+
+            self.provider = AquaScopeProvider()
+            QgsApplication.processingRegistry().addProvider(self.provider)
+        except Exception as exc:  # noqa: BLE001
+            self.provider = None
+            self.iface.messageBar().pushMessage(
+                "AquaScope",
+                f"Could not register analysis algorithms: {exc}",
+                level=Qgis.Warning,
+                duration=8,
+            )
+
+    def _unload_processing(self):
+        """Remove the optional Processing provider if it was registered."""
+        if self.provider is None:
+            return
+
+        try:
+            from qgis.core import QgsApplication
+
+            QgsApplication.processingRegistry().removeProvider(self.provider)
+        except Exception:  # noqa: BLE001
+            pass
+
+        self.provider = None
 
     def unload(self):
         """Remove the plugin interface without removing the map layer."""
+        self._unload_processing()
+
         if self.dock is None:
             return
 

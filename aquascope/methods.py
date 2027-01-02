@@ -36,6 +36,13 @@ DEFENSIBLE = "defensible"
 MARGINAL = "marginal"
 NOT_DEFENSIBLE = "not_defensible"
 
+#: Below this share of days with a value, a method that reads the record is marginal (#375).
+MIN_COMPLETENESS = 0.8
+#: A hole longer than a year demotes the same methods (#375).
+MAX_GAP_DAYS = 365
+#: Share of provisional or suspect readings at or above which the record is marginal (#375).
+MAX_FLAGGED_FRACTION = 0.2
+
 
 @dataclass(frozen=True)
 class MethodPrecondition:
@@ -518,6 +525,36 @@ def method_ids(problem: str | None = None) -> list[str]:
     return [m.id for m in METHODS.values() if problem is None or problem in m.problems]
 
 
+def _quality_variable(pre: MethodPrecondition, ctx: SiteContext) -> str | None:
+    """The variable whose quality half applies to ``pre``, or None when the method reads no record."""
+    if pre.variable is not None and pre.variable != "water_quality":
+        return pre.variable
+    if pre.variable is None and pre.min_years is not None and ctx.years_by_variable:
+        return max(ctx.years_by_variable, key=lambda name: ctx.years_by_variable[name])
+    return None
+
+
+def _quality_reasons(pre: MethodPrecondition, ctx: SiteContext) -> list[str]:
+    """Why a known quality half makes ``pre`` marginal. Empty fields mean the record was not read."""
+    var = _quality_variable(pre, ctx)
+    if var is None:
+        return []
+    label = var.replace("_", " ")
+    reasons: list[str] = []
+    completeness = ctx.completeness_by_variable.get(var)
+    if completeness is not None and completeness < MIN_COMPLETENESS:
+        reasons.append(
+            f"{completeness:.0%} of the {label} days carry a value, {MIN_COMPLETENESS:.0%} wanted"
+        )
+    gap = ctx.longest_gap_days.get(var)
+    if gap is not None and gap > MAX_GAP_DAYS:
+        reasons.append(f"the longest {label} gap is {gap:,} days")
+    flagged = ctx.flagged_fraction.get(var)
+    if flagged is not None and flagged >= MAX_FLAGGED_FRACTION:
+        reasons.append(f"{flagged:.0%} of the {label} readings are provisional or suspect")
+    return reasons
+
+
 def assess_method(method: MethodPrecondition | str, ctx: SiteContext) -> dict[str, Any]:
     """Whether ``method`` is defensible at a site, with the reason in plain words."""
     pre = METHODS[method] if isinstance(method, str) else method
@@ -603,6 +640,13 @@ def assess_method(method: MethodPrecondition | str, ctx: SiteContext) -> dict[st
         and "water_quality" not in ctx.available
     ):
         return {"method": pre.id, "status": NOT_DEFENSIBLE, "reason": "no water-quality samples here"}
+
+    # The quality half (#375): marginal, never a block. Empty fields mean the record was not read, so a
+    # metadata-only reconnaissance still judges length alone.
+    quality_reasons = _quality_reasons(pre, ctx)
+    if quality_reasons:
+        status = MARGINAL
+        reasons.extend(quality_reasons)
 
     # What the method assumes (#376): marginal, never a block. A stationary fit across a shift answers a narrower
     # question; the point is to say which. A change point belongs to one variable, so only that variable's years

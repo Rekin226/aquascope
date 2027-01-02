@@ -22,6 +22,7 @@ All notable changes to AquaScope are documented here.
 - **Blocked-collector classification** (#897, steps 1-2): a blocked-sources list and a BLOCKED outcome in the collector sweep.
 
 ### Fixed
+- **Copula density and Frank fitting**: use `a ** (1 / theta - 2)` in Gumbel `copula_density()` so it equals the mixed partial derivative and integrates to 1, and apply the negative-argument reflection identity `D_1(-alpha) = D_1(alpha) + alpha / 2` in `_debye1()` so Frank copula fitting solves Kendall's tau for both positive and negative dependence.
 - Match `bod` and `cod` oxygen-demand aliases before generic `dissolved_oxygen` in `resolve_parameter()`.
 - The Brazil ANA credentials test no longer fails when ANA environment variables are set locally.
 - **Flow duration curves** now select the correct discharge at exact percentile boundaries such as Q29 with 100 observations.

@@ -216,3 +216,90 @@ class TestEdgeCases:
         y = np.array([4.0, 5.0, 6.0])
         with pytest.raises(ValueError, match="at least"):
             to_pseudo_observations(x, y)
+
+
+class TestGumbelDensityAndFrankDebyeRegressions:
+    def test_gumbel_density_independence_is_unity(self):
+        """At theta=1 (independence), Gumbel copula density must equal 1 everywhere."""
+        for u in (0.1, 0.35, 0.5, 0.85):
+            for v in (0.15, 0.5, 0.72, 0.9):
+                assert copula_density(u, v, "gumbel", 1.0) == pytest.approx(1.0, rel=1e-12)
+
+    @pytest.mark.parametrize("theta", [1.0, 1.5, 2.0, 3.5])
+    def test_gumbel_density_matches_mixed_partial_and_integrates_to_one(self, theta: float):
+        """Gumbel copula density matches d^2C/(du dv) and integrates to 1 over (0, 1)^2."""
+        from scipy import integrate
+
+        u, v, eps = 0.35, 0.72, 1e-6
+        fd = (
+            copula_function(u + eps, v + eps, "gumbel", theta)
+            - copula_function(u + eps, v - eps, "gumbel", theta)
+            - copula_function(u - eps, v + eps, "gumbel", theta)
+            + copula_function(u - eps, v - eps, "gumbel", theta)
+        ) / (4.0 * eps * eps)
+        assert copula_density(u, v, "gumbel", theta) == pytest.approx(fd, rel=1e-3)
+
+        integral, _ = integrate.dblquad(
+            lambda vv, uu: copula_density(uu, vv, "gumbel", theta),
+            1e-4,
+            1.0 - 1e-4,
+            1e-4,
+            1.0 - 1e-4,
+            epsabs=1e-3,
+            epsrel=1e-3,
+        )
+        assert integral == pytest.approx(1.0, abs=5e-3)
+
+    def test_debye1_negative_reflection_identity(self):
+        """D_1(-alpha) = D_1(alpha) + alpha / 2 follows from the Debye integral (Abramowitz & Stegun 27.1.1)."""
+        from scipy import integrate
+
+        from aquascope.analysis.copulas import _debye1, _frank_tau_equation
+
+        for theta in (-10.0, -5.0, -1.0, 1.0, 5.0, 10.0):
+            direct = integrate.quad(lambda t: t / np.expm1(t), 0.0, theta)[0] / theta
+            assert _debye1(theta) == pytest.approx(direct, rel=1e-10)
+
+        assert _debye1(-5.0) == pytest.approx(_debye1(5.0) + 2.5, rel=1e-12)
+        # tau(-theta) = -tau(theta)
+        assert _frank_tau_equation(-5.0, 0.0) == pytest.approx(-_frank_tau_equation(5.0, 0.0), rel=1e-12)
+
+    @pytest.mark.parametrize("rho,expected_sign", [(0.7, 1.0), (-0.7, -1.0)])
+    def test_fit_frank_recovers_positive_and_negative_theta(self, rho: float, expected_sign: float):
+        """Frank copula fit solves the Kendall's tau relation for both positive and negative dependence."""
+        from aquascope.analysis.copulas import _frank_tau_equation
+
+        x, y = _correlated_data(n=500, rho=rho, seed=42)
+        u, v = to_pseudo_observations(x, y)
+        res = fit_copula(u, v, family="frank")
+        assert res.parameter * expected_sign > 4.0
+        assert abs(_frank_tau_equation(res.parameter, res.kendall_tau)) < 1e-8
+        assert res.log_likelihood > 50.0
+
+    def test_fit_frank_strong_dependence_clamps_to_bracket_sign(self):
+        """When |tau| exceeds the [-30, 30] bracket, Frank retains strong dependence with the right sign."""
+        x = np.linspace(0.0, 1.0, 100)
+        u_pos, v_pos = to_pseudo_observations(x, x)
+        u_neg, v_neg = to_pseudo_observations(x, -x)
+        assert fit_copula(u_pos, v_pos, family="frank").parameter == pytest.approx(30.0)
+        assert fit_copula(u_neg, v_neg, family="frank").parameter == pytest.approx(-30.0)
+
+    def test_compare_copulas_no_spurious_gumbel_on_independence_or_frank(self):
+        """Fixing Gumbel density and Frank Debye prevents spurious Gumbel dominance in AIC selection."""
+        rng = np.random.default_rng(42)
+        u0, v0 = to_pseudo_observations(rng.uniform(size=500), rng.uniform(size=500))
+        gumbel_indep = [r for r in compare_copulas(u0, v0) if r.family == "gumbel"][0]
+        assert gumbel_indep.log_likelihood < 10.0
+
+        frank_gen = CopulaResult("frank", 5.0, 0.4567, 0.0, 0.0, 0.0, 500)
+        uf, vf = generate_copula_samples(frank_gen, n=500, seed=42)
+        uf, vf = to_pseudo_observations(uf, vf)
+        ranked = compare_copulas(uf, vf)
+        assert ranked[0].family == "frank"
+        assert ranked[0].parameter == pytest.approx(5.0, abs=0.8)
+
+    def test_fit_frank_constant_input_returns_near_independence(self):
+        """Constant inputs produce NaN Kendall's tau and stay at near-independence rather than clamping."""
+        x = np.ones(20)
+        u, v = to_pseudo_observations(x, x)
+        assert fit_copula(u, v, family="frank").parameter == pytest.approx(1e-4)

@@ -24,6 +24,8 @@ The plugin supports QGIS 3.34 LTR and later.
 - Open the original agency station page when an HTTPS URL is available.
 - Open the selected station in AquaScope Explorer.
 - Display the station catalog on the QGIS map with source-based styling.
+- Run optional flood frequency, flow duration and trend analyses from the
+  Processing Toolbox when the `aquascope` package can be imported.
 
 ### Installation
 
@@ -34,8 +36,9 @@ For manual installation:
 1. Locate your active QGIS profile's Python plugins directory.
 2. Copy the `integrations/qgis/aquascope_gauges/` directory into that
    directory. Keep its name as `aquascope_gauges`.
-3. Confirm that `metadata.txt`, `__init__.py`, `plugin.py`, and
-   `helpers.py` are directly inside the `aquascope_gauges` directory.
+3. Confirm that `metadata.txt`, `__init__.py`, `plugin.py`,
+   `helpers.py`, `analysis.py`, and `processing.py` are directly inside
+   the `aquascope_gauges` directory.
 4. Restart QGIS.
 5. Open **Plugins → Manage and Install Plugins**.
 6. Find and enable **AquaScope Gauges**.
@@ -52,6 +55,36 @@ The plugin should then be available from the AquaScope Gauges plugin menu.
 6. Use the agency or AquaScope Explorer links when available.
 
 The plugin displays up to 100 matching results per search.
+
+### Optional hydrological analysis
+
+Flood frequency, flow duration and trend analysis appear in
+**Processing → Toolbox → AquaScope** only when `aquascope.api` can be
+imported in QGIS's Python environment. The plugin does not install
+packages into that environment.
+
+Each algorithm takes a source and station ID, or a local CSV with `date`
+and `value` columns. Daily records are read from
+`obs/<variable>/<source>/<station_id>.csv.gz`. Flood frequency and flow
+duration need discharge. Trend analysis can use any mirrored daily
+variable.
+
+Results are written as a table. An optional SVG plot can be saved with
+the run. Defaults follow the public facade:
+
+- Flood frequency: GEV, water year starting in October, return periods
+  2, 5, 10, 25, 50 and 100 years.
+- Flow duration: the full exceedance curve, with the usual percentiles
+  reported in the log.
+- Trend: original Mann-Kendall with Sen's slope, alpha 0.05.
+
+If `aquascope` is not importable, the Processing algorithms are not
+registered. The plugin shows a message with an AquaScope Explorer link,
+and catalog search continues to work. QGIS 3.34 LTR is the supported
+version.
+
+The modified Mann-Kendall methods need `pymannkendall`. The default
+`original` method does not.
 
 ### Remote data access
 

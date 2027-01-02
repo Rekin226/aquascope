@@ -205,7 +205,7 @@ def copula_density(u: float, v: float, family: str, theta: float) -> float:
         # Density formula for Gumbel copula
         t1 = c_uv / (u * v)
         t2 = (lu * lv) ** (theta - 1)
-        t3 = a ** (2.0 / theta - 2)
+        t3 = a ** (1.0 / theta - 2)
         t4 = a_inv + theta - 1
         return float(t1 * t2 * t3 * t4)
     if family == "frank":
@@ -229,8 +229,10 @@ def _debye1(theta: float) -> float:
     """First Debye function D₁(θ) = (1/θ) ∫₀^θ t/(eᵗ−1) dt."""
     if abs(theta) < 1e-10:
         return 1.0
-    result, _ = integrate.quad(lambda t: t / (np.exp(t) - 1), 0, abs(theta))
-    return result / abs(theta)
+    abs_theta = abs(theta)
+    result, _ = integrate.quad(lambda t: t / np.expm1(t), 0.0, abs_theta)
+    d1_pos = result / abs_theta
+    return d1_pos if theta > 0 else d1_pos + 0.5 * abs_theta
 
 
 def _frank_tau_equation(theta: float, tau: float) -> float:
@@ -277,13 +279,13 @@ def _fit_single_copula(
         theta = 1.0 / (1 - tau) if tau < 1 else 20.0
         theta = max(theta, 1.0)
     elif family == "frank":
-        if abs(tau) < 1e-8:
+        if not np.isfinite(tau) or abs(tau) < 1e-8:
             theta = 1e-4
         else:
             try:
                 theta = optimize.brentq(_frank_tau_equation, -30, 30, args=(tau,))
             except ValueError:
-                theta = 1e-4
+                theta = 30.0 if tau > 0 else -30.0
     else:
         raise ValueError(f"Unknown copula family: {family!r}")
 

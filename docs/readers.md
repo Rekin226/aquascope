@@ -66,6 +66,9 @@ Features:
 - Display up to 100 matching stations.
 - Inspect station metadata and open agency or AquaScope Explorer links.
 - View the catalog as a map layer styled by data source.
+- Run optional flood frequency, flow duration and trend Processing
+  algorithms when `aquascope.api` is importable. Catalog search does not
+  need that package.
 
 To install manually:
 

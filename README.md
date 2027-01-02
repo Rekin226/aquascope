@@ -39,11 +39,11 @@ No installation; core Explorer workflows need no API key.
 
 ---
 
-AquaScope unifies **40 global water-data sources** behind one Python schema, then layers a full scientific computing stack on top, from **flood-frequency methods** to **FAO-56 crop water requirements**, wrapped in an AI engine that scores **27 research methodologies** against your dataset and auto-executes **26 analysis pipelines**. Regression checks include the CAMELS benchmark with 5,200+ tests across the project.
+AquaScope unifies **42 global water-data sources** behind one Python schema, then layers a full scientific computing stack on top, from **flood-frequency methods** to **FAO-56 crop water requirements**, wrapped in an AI engine that scores **27 research methodologies** against your dataset and auto-executes **26 analysis pipelines**. Regression checks include the CAMELS benchmark with 5,200+ tests across the project.
 The daily benchmark inputs are synthetic; flood benchmarks also use observed USGS annual peaks.
 See [validation scope](docs/validation_scope.md) for comparators and limitations.
 
-The [Archive](docs/archive.md) publishes that output as one open dataset: a catalog of **75,951 stations**, with mirrored daily observations for **6,661 of them** (2026-11-09 harvest).
+The [Archive](docs/archive.md) publishes that output as one open dataset: a catalog of **76,133 stations**, with mirrored daily observations for **8,794 of them** (2026-12-28 harvest).
 
 ---
 
@@ -202,7 +202,7 @@ For the full capability list see [docs/features.md](docs/features.md).
 | CMIP6 change factors through a calibrated GR4J, in one study | ✅ | — | — | — |
 | Baseflow separation (Lyne-Hollick, Eckhardt) | ✅ | — | — | — |
 | FAO-56 Penman-Monteith ET₀ + crop water | ✅ | — | — | — |
-| 40 unified data collectors | ✅ | — | — | per-source |
+| 42 unified data collectors | ✅ | — | — | per-source |
 | AI methodology recommender (OpenAI / Groq / HF / Ollama) | ✅ | — | — | — |
 | Interactive Streamlit dashboard | ✅ | — | — | — |
 | Free, MIT, Python-native | ✅ | partial | ✅ | varies |
@@ -276,7 +276,7 @@ print(sig.flashiness_index)    # Richards-Baker flashiness index
 
 22 signatures across magnitude, variability, timing, recession, and flashiness — see [docs/features.md](docs/features.md#hydrological-analysis).
 
-### 3. Collect data from any of the 40 sources
+### 3. Collect data from any of the 42 sources
 
 ```python
 from aquascope import find_stations
@@ -460,7 +460,7 @@ aquascope flood 230567275 --flow 954 --levee ring.geojson --crest 15.1   # a scr
 aquascope well --at 4.88 45.76 --rate 1000 --days 90   # Theis drawdown round a pumping well
 aquascope landuse --polygon '[[4.955,45.70],[4.97,45.70],[4.97,45.708],[4.955,45.708]]' --use residential_1_8 --rain 100
 
-# Interactive Streamlit dashboard — multipage workspace with 40 live sources,
+# Interactive Streamlit dashboard — multipage workspace with 42 live sources,
 # smart auto-insights, and fully interactive Plotly charts
 aquascope dashboard
 
@@ -474,11 +474,11 @@ Run `aquascope --help` for the full command list.
 
 ## 🌍 Data sources at a glance
 
-40 data collectors spanning five regions (highlights below, full list in the [docs](docs/data_sources.md)):
+42 data collectors spanning five regions (highlights below, full list in the [docs](docs/data_sources.md)):
 
 - 🌎 **Americas** — USGS (streamflow + WQ), NOAA NWPS (US streamflow), Colorado DWR/CDSS, Water Quality Portal (400+ agencies), Canada HYDAT, CAMELS-CL (Chile), CAMELS-BR, ANA Hidroweb and ANA RNQA annual water quality (Brazil), INA Alerta (Argentina river stage)
 - 🌍 **Europe** — EU Water Framework Directive, Copernicus GloFAS, France Hub'Eau, Germany PEGELONLINE, England's Environment Agency, Ireland OPW, Greece Hydroscope (national archive) and OpenHi.net (live telemetry), Poland IMGW-PIB (daily archive from 1951 and the live network)
-- 🌍 **Africa** — South Africa DWS (verified discharge and water level)
+- 🌍 **Africa** — Ghana GMet (hourly precipitation), South Africa DWS (verified discharge and water level)
 - 🌏 **Asia-Pacific** — Taiwan MOENV / WRA / CWA / Civil IoT / DataGov, Korea WAMIS, India WRIS, Australia BOM
 - 🌐 **Global** — GEMStat (170 countries), UN SDG 6, OpenMeteo, FAO AQUASTAT, FAO WaPOR, GRDC (river discharge)
 
@@ -501,7 +501,7 @@ Full details, endpoints, and API-key requirements: [docs/data_sources.md](docs/d
 | Resource | What it covers |
 | :--- | :--- |
 | [Features](docs/features.md) | Full capability list — hydrology, agriculture, ML, spatial, I/O |
-| [Data sources](docs/data_sources.md) | All 40 sources, endpoints, API-key requirements |
+| [Data sources](docs/data_sources.md) | All 42 sources, endpoints, API-key requirements |
 | [Theory guide](docs/theory.md) | Equations, DOI citations, decision trees for every method |
 | [Methodology matrix](docs/methodology_matrix.md) | When to use which method |
 | [Architecture](docs/guides/architecture.md) | How AquaScope is structured internally |
@@ -627,8 +627,9 @@ Thanks to these wonderful people who make AquaScope possible ([emoji key](CONTRI
     </tr>
     <tr>
       <td align="center" valign="top" width="20%"><a href="https://github.com/NicoACloutier"><img src="https://avatars.githubusercontent.com/u/109252777?v=4&size=100" width="100px" height="100px" alt="Nicolas Antonio Cloutier"/><br /><sub><b>Nicolas Antonio Cloutier</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=NicoACloutier" title="Code">💻</a> <a href="https://github.com/Rekin226/aquascope/issues?q=author%3ANicoACloutier" title="Bug reports">🐛</a></td>
-      <td align="center" valign="top" width="20%"><a href="https://github.com/CalibratedGhosts"><img src="https://avatars.githubusercontent.com/u/261813947?v=4&size=100" width="100px" height="100px" alt="CalibratedGhosts"/><br /><sub><b>CalibratedGhosts</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=CalibratedGhosts" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/CalibratedGhosts"><img src="https://avatars.githubusercontent.com/u/261813947?v=4&size=100" width="100px" height="100px" alt="CalibratedGhosts"/><br /><sub><b>CalibratedGhosts</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=CalibratedGhosts" title="Documentation">📖</a> <a href="https://github.com/Rekin226/aquascope/commits?author=CalibratedGhosts" title="Code">💻</a></td>
       <td align="center" valign="top" width="20%"><a href="https://github.com/thsekopo-commits"><img src="https://avatars.githubusercontent.com/u/243990903?v=4&size=100" width="100px" height="100px" alt="theo sekopo"/><br /><sub><b>theo sekopo</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=thsekopo-commits" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="20%"><a href="https://github.com/SHOOP111"><img src="https://avatars.githubusercontent.com/u/223342281?v=4&size=100" width="100px" height="100px" alt="SHOOP111"/><br /><sub><b>SHOOP111</b></sub></a><br /><a href="https://github.com/Rekin226/aquascope/commits?author=SHOOP111" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

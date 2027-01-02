@@ -101,6 +101,10 @@ PROBES: dict[str, Probe] = {
         note="Water Survey of Canada, Bow River at Banff",
     ),
     # --- Africa --------------------------------------------------------------
+    "ghana_gmet": Probe(
+        kwargs={"station_id": "0-288-0-65464"},
+        note="GMet hourly SYNOP rainfall at Half Assini",
+    ),
     "south_africa_dws": Probe(
         kwargs={"station_id": "C1H001", "days": 7},
         informational=True,
@@ -231,6 +235,7 @@ PROBES: dict[str, Probe] = {
         informational=True,
         note="the WRIS host is often unreachable from non-Indian runners",
     ),
+    "singapore_nea": Probe(kwargs={}, note="latest five-minute rainfall at Singapore NEA gauges"),
     # --- Oceania -------------------------------------------------------------
     "bom": Probe(
         # The daily series lags the clock, so ask for a week rather than a day.

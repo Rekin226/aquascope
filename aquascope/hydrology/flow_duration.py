@@ -51,7 +51,9 @@ def flow_duration_curve(
         Time-series of discharge values (any DatetimeIndex).
     percentiles:
         Exceedance percentiles to extract.  Defaults to
-        ``[5, 10, 25, 50, 75, 90, 95, 99]``.
+        ``[5, 10, 25, 50, 75, 90, 95, 99]``. Each value uses the first
+        empirical curve point at or above that exceedance probability,
+        with the endpoints capped to the observed maximum and minimum.
 
     Returns
     -------
@@ -64,11 +66,12 @@ def flow_duration_curve(
     clean = discharge.dropna().values
     sorted_q = np.sort(clean)[::-1]
     n = len(sorted_q)
-    exceedance = np.arange(1, n + 1) / n * 100
+    # Scale ranks before dividing so exact matches like 29/100 stay at 29%.
+    exceedance = np.arange(1, n + 1, dtype=float) * 100 / n
 
     pct_map: dict[float, float] = {}
     for p in percentiles:
-        idx = min(int(p / 100 * n), n - 1)
+        idx = min(int(np.searchsorted(exceedance, p, side="left")), n - 1)
         pct_map[p] = float(sorted_q[idx])
 
     logger.info("FDC computed: %d values, Q50=%.3f, Q95=%.3f", n, pct_map.get(50, 0), pct_map.get(95, 0))
@@ -90,7 +93,9 @@ def low_flow_stat(
     Parameters
     ----------
     discharge:
-        Daily discharge series with a DatetimeIndex.
+        Daily discharge series with a DatetimeIndex and at most one observation
+        per local calendar day. Input order is ignored. Missing days remain
+        missing and interrupt rolling windows; discharge is not interpolated.
     n_day:
         Rolling window size in days.
     return_period:
@@ -103,13 +108,26 @@ def low_flow_stat(
     Raises
     ------
     ValueError
-        If there are fewer than 3 complete water years.
+        If date labels are missing (NaT) or repeated within a calendar day, or fewer than
+        3 years have a complete n-day window.
     """
-    rolling_min = discharge.rolling(window=n_day, min_periods=n_day).mean()
+    if not isinstance(discharge.index, pd.DatetimeIndex):
+        raise ValueError("Daily discharge requires a DatetimeIndex")
+    if discharge.index.hasnans:
+        raise ValueError("Daily discharge contains missing dates")
+    # Work in local calendar dates, so 23/25-hour DST days still count as days.
+    dates = discharge.index.tz_localize(None).normalize()
+    if dates.has_duplicates:
+        raise ValueError("Daily discharge requires at most one observation per calendar day")
+    daily = discharge.copy()
+    daily.index = dates
+    # Reindex only: an absent day must break the window just like an explicit NaN.
+    daily = daily.sort_index().asfreq("D")
+    rolling_min = daily.rolling(window=n_day, min_periods=n_day).mean()
 
     annual_min = rolling_min.resample("YS").min().dropna()
     if len(annual_min) < 3:
-        msg = f"Need ≥3 complete years; got {len(annual_min)}"
+        msg = f"Need ≥3 years with complete {n_day}-day windows; got {len(annual_min)}"
         raise ValueError(msg)
 
     sorted_vals = np.sort(annual_min.values)

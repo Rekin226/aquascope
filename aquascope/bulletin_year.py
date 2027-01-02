@@ -24,6 +24,7 @@ without touching the months the Explorer reads:
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -187,10 +188,12 @@ def gauge_facts(year_daily: Any, thresholds: dict[tuple[str, str], float] | None
         key = (str(src), str(sid))
         i = g["value"].to_numpy().argmax()
         t = thr.get(key)
-        t = mb._num(t)
+        # Compare at full precision: rounding p10 can turn equality into a low-flow spell.
+        if t is not None and not math.isfinite(t):
+            t = None
         spell = longest_run_below(g["date"].tolist(), g["value"].tolist(), t)
         out[key] = {"peak_date": g["date"].iloc[i].date().isoformat(), "peak_value": mb._num(g["value"].iloc[i]),
-                    "low_flow_threshold": t, "spell_days": spell["days"], "spell_start": spell["start"],
+                    "low_flow_threshold": mb._num(t), "spell_days": spell["days"], "spell_start": spell["start"],
                     "spell_end": spell["end"]}
     return out
 
@@ -206,14 +209,17 @@ def _skew(countries: list[dict[str, Any]], n: int) -> dict[str, Any]:
 def _coverage_line(b: dict[str, Any]) -> str:
     n = int(b["coverage"]["classed"])
     sk = b["coverage"].get("countries") or {}
-    if not n or not sk.get("top"):
+    if not n:
         return ""
+    unknown = n - sum(c["n"] for c in b["countries"])
+    if not sk.get("top"):
+        return "The country is unknown for every classed gauge."
     names = [f"{mb._country_phrase(c)} ({c['share']} %)" for c in sk["top"]]
     listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     many = mb._plural(int(sk["n_countries"]), "country", "countries")
-    return (f"The {n:,} classed gauges are in {many}, most of them in {listed}. These are shares of gauges, not of "
-            "area, and they say nothing about the rivers of countries with no gauge here: they are not global "
-            "shares.")
+    missing = f" The country is unknown for {mb._plural(unknown, 'gauge')}." if unknown else ""
+    return (f"The bulletin covers {many}. The largest shares of the {n:,} classed gauges come from {listed}.{missing} "
+            "These are shares of gauges, not global shares of river basin area.")
 
 
 def _spells(rows: list[dict[str, Any]], n: int = SPELL_N) -> list[dict[str, Any]]:
@@ -241,18 +247,22 @@ def summary_text(b: dict[str, Any]) -> str:
         return (f"No gauge had {MIN_YEAR_DAYS} days of flow in {y} and {mb.MIN_YEARS} other years to compare with, "
                 "so this bulletin classes none.")
     countries = [c for c in b["countries"] if c.get("country")]
-    where = (f"in {mb._plural(len(countries), 'country', 'countries')}" if len(countries) > 1
-             else f"in {mb._country_phrase(countries[0])}" if countries else "")
+    where = (f" in {mb._plural(len(countries), 'country', 'countries')}" if len(countries) > 1
+             else f" in {mb._country_phrase(countries[0])}" if countries else "")
+    if sum(c["n"] for c in countries) != n:
+        where = ""
     c = b["counts"]
     low, mid, high = c["much_below"] + c["below"], c["normal"], c["above"] + c["much_above"]
-    parts = [f"In {y}, {mb._plural(n, 'gauge')} {where} had at least {MIN_YEAR_DAYS} days of flow and "
+    parts = [f"In {y}, {mb._plural(n, 'gauge')}{where} had at least {MIN_YEAR_DAYS} days of flow and "
              f"{mb.MIN_YEARS} or more other years to compare with."]
     parts.append(f"The year's mean flow was normal at {mb._pct(mid, n)} % of them, below or much below normal at "
                  f"{mb._pct(low, n)} % and above or much above normal at {mb._pct(high, n)} %.")
     big = [c for c in countries if c["n"] >= mb.MIN_COUNTRY_GAUGES and c.get("median_percentile") is not None]
-    if len(big) >= 2:
-        dry = min(big, key=lambda c: c["median_percentile"])
-        wet = max(big, key=lambda c: c["median_percentile"])
+    big.sort(key=lambda c: c["median_percentile"])
+    # Only single out countries if both extremes are unique.
+    if (len(big) >= 2 and big[0]["median_percentile"] < big[1]["median_percentile"]
+            and big[-2]["median_percentile"] < big[-1]["median_percentile"]):
+        dry, wet = big[0], big[-1]
         parts.append(f"{mb._country_phrase(dry, start=True)} was the driest, its median gauge at the "
                      f"{mb._ordinal(int(round(dry['median_percentile'])))} percentile ({dry['median_label']}); "
                      f"{mb._country_phrase(wet)} the wettest, at the "
@@ -410,8 +420,8 @@ def read_year(path: Any, source: str, year: int) -> tuple[Any, Any, dict[tuple[s
                                                  pc.TDigestOptions(q=LOW_FLOW_QUANTILE))])
     thresholds: dict[tuple[str, str], float] = {}
     for sid, vals in zip(q["station_id"].to_pylist(), q["value_mean_tdigest"].to_pylist()):
-        v = mb._num(vals[0] if vals else None)
-        if v is not None:
+        v = vals[0] if vals else None
+        if v is not None and math.isfinite(v):
             thresholds[(source, str(sid))] = v
     this = day.filter(pc.equal(day["year"], int(year))).to_pandas(date_as_object=False)
     this = this.rename(columns={"value_mean": "value"})[["station_id", "date", "value"]]

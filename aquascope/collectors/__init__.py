@@ -14,6 +14,7 @@ from aquascope.collectors.copernicus import CopernicusCollector
 from aquascope.collectors.eu_wfd import EUWFDCollector
 from aquascope.collectors.france_hubeau import HubeauHydrometrieCollector
 from aquascope.collectors.gemstat import GEMStatCollector
+from aquascope.collectors.ghana_gmet import GhanaGMetCollector
 from aquascope.collectors.grdc import GRDCCollector
 from aquascope.collectors.greece_hydroscope import GreeceHydroscopeCollector
 from aquascope.collectors.greece_openhi import GreeceOpenhiCollector
@@ -26,6 +27,7 @@ from aquascope.collectors.openmeteo import OpenMeteoCollector
 from aquascope.collectors.pegelonline import PegelonlineCollector
 from aquascope.collectors.poland_imgw import PolandIMGWCollector
 from aquascope.collectors.sdg6 import SDG6Collector
+from aquascope.collectors.singapore_nea import SingaporeNEACollector
 from aquascope.collectors.south_africa_dws import SouthAfricaDWSCollector
 from aquascope.collectors.taiwan_civil_iot import TaiwanCivilIoTCollector
 from aquascope.collectors.taiwan_cwa import TaiwanCWACollector
@@ -57,6 +59,7 @@ __all__ = [
     "CopernicusCollector",
     "EUWFDCollector",
     "GEMStatCollector",
+    "GhanaGMetCollector",
     "GRDCCollector",
     "GreeceHydroscopeCollector",
     "GreeceOpenhiCollector",
@@ -69,6 +72,7 @@ __all__ = [
     "PolandIMGWCollector",
     "PegelonlineCollector",
     "SDG6Collector",
+    "SingaporeNEACollector",
     "SouthAfricaDWSCollector",
     "TaiwanCivilIoTCollector",
     "TaiwanDataGovCollector",

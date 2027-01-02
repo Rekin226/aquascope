@@ -23,6 +23,7 @@ All notable changes to AquaScope are documented here.
 
 ### Fixed
 - The Brazil ANA credentials test no longer fails when ANA environment variables are set locally.
+- **`assess_site` uses the quality half of `SiteContext`** (#375). When completeness, the longest gap or the flagged share was read from the Archive, a method that needs that record is marginal if fewer than 80% of days carry a value, the longest gap is over a year, or at least 20% of readings are provisional or suspect. A metadata-only reconnaissance still judges length alone.
 - **Flow duration curves** now select the correct discharge at exact percentile boundaries such as Q29 with 100 observations.
 - Low-flow statistics preserve missing calendar days when forming n-day averages, so gaps cannot join separate observations into a false low-flow window.
 - Match flow-duration percentile values to the empirical curve's one-based exceedance ranks, including exact Q50/Q95 sample positions.

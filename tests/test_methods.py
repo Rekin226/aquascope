@@ -74,6 +74,36 @@ def test_sufficiency_table_orders_defensible_first():
     assert all("label" in r and "reason" in r for r in rows)
 
 
+def test_a_thin_or_gappy_record_is_marginal_when_quality_was_read():
+    """#375: a long span with a hole or a thin calendar is not scored like a complete record."""
+    clean = _gauged(60, completeness_by_variable={"discharge": 1.0}, longest_gap_days={"discharge": 0},
+                    flagged_fraction={"discharge": 0.0})
+    assert assess_method("at_site_flood_frequency", clean)["status"] == DEFENSIBLE
+
+    thin = _gauged(60, completeness_by_variable={"discharge": 0.72})
+    row = assess_method("at_site_flood_frequency", thin)
+    assert row["status"] == MARGINAL and "72%" in row["reason"] and "80%" in row["reason"]
+
+    gappy = _gauged(60, longest_gap_days={"discharge": 14 * 365})
+    row = assess_method("at_site_flood_frequency", gappy)
+    assert row["status"] == MARGINAL and "5,110 days" in row["reason"]
+
+    flagged = _gauged(60, flagged_fraction={"discharge": 0.25})
+    row = assess_method("at_site_flood_frequency", flagged)
+    assert row["status"] == MARGINAL and "25%" in row["reason"]
+
+    unread = _gauged(60)
+    assert assess_method("at_site_flood_frequency", unread)["status"] == DEFENSIBLE
+
+    other = SiteContext(
+        years_by_variable={"discharge": 60, "precipitation": 60},
+        resolution_by_variable={"discharge": "daily", "precipitation": "daily"},
+        completeness_by_variable={"precipitation": 0.5},
+    )
+    assert assess_method("at_site_flood_frequency", other)["status"] == DEFENSIBLE
+    assert assess_method("spi", other)["status"] == MARGINAL
+
+
 def test_change_points_are_site_wide_or_per_variable():
     """#375: the field is per variable now, but a list from before it still means the whole site."""
     old_style = _gauged(39, change_points=[1991])

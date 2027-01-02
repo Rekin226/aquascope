@@ -317,7 +317,8 @@ def assess_site(
     (share of days with a value), longest_gap_days, flagged_fraction (provisional or suspect) and change_points
     (Pettitt shift years). A variable missing from them was not assessed (the notes say why): that is unknown, not
     clean. When you report a result, say a long gap, a large flagged share or a change point plainly, with the
-    reason a method was marked marginal.
+    reason a method was marked marginal. A thin, gappy or heavily flagged record is marginal even when the
+    catalog span is long.
     """
     from aquascope.explore import assess_site as _assess
 

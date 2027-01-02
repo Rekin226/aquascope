@@ -66,7 +66,15 @@ function render(el, res, key) {
   const ctx = res.context || {};
   const years = Object.entries(ctx.years_by_variable || {});
   const bits = [years.length
-    ? years.map(([v, y]) => `${VAR_LABEL[v] || v} ${fmt(y, 0)} yr`).join(", ")
+    ? years.map(([v, y]) => {
+      const label = `${VAR_LABEL[v] || v} ${fmt(y, 0)} yr`;
+      const complete = (ctx.completeness_by_variable || {})[v];
+      if (complete == null) return label;
+      const gap = (ctx.longest_gap_days || {})[v];
+      const quality = [`${fmt(complete * 100, 0)}% complete`];
+      if (gap) quality.push(`longest gap ${fmt(gap, 0)} d`);
+      return `${label}, ${quality.join(", ")}`;
+    }).join("; ")
     : `no gauge record within ${RADIUS_KM} km`];
   if (ctx.area_km2) bits.push(`catchment ${fmt(ctx.area_km2, 0)} km²`);
   if (ctx.donors) bits.push(`${ctx.donors} donors`);

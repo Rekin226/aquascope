@@ -381,6 +381,22 @@ def test_assess_site_fills_the_quality_half_from_a_local_mirror(small_catalog, a
     assert any("change point in 1991" in n for n in res["notes"])
 
 
+def test_assess_site_demotes_a_long_record_with_a_14_year_hole(small_catalog, archive, tmp_path, monkeypatch):
+    """#375: a 60-year span with a 14-year hole is no longer judged on length alone."""
+    whole = _daily_record()
+    gappy = whole.drop(whole.loc["1971-01-01":"1984-12-31"].index)
+    _write_mirror(tmp_path, gappy)
+    monkeypatch.setenv(explore.ARCHIVE_MIRROR_ENV, str(tmp_path))
+
+    res = explore.assess_site(51.415, -0.308, problem="flood_risk")
+    ctx = res["context"]
+    assert ctx["completeness_by_variable"]["discharge"] < 0.8
+    assert ctx["longest_gap_days"]["discharge"] > 14 * 365
+    ffa = _row_for(res, "at_site_flood_frequency")
+    assert ffa["status"] == MARGINAL
+    assert "carry a value" in ffa["reason"] and "gap" in ffa["reason"]
+
+
 def test_assess_site_without_a_mirror_keeps_the_quality_half_empty(small_catalog, archive, monkeypatch):
     monkeypatch.delenv(explore.ARCHIVE_MIRROR_ENV, raising=False)
     with patch("aquascope.archive.observations.fetch_archived_series") as fetch:

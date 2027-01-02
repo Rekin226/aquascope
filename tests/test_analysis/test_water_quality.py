@@ -298,6 +298,12 @@ def test_iwqi_says_what_it_cannot_judge():
 @pytest.mark.parametrize("name, unit, key, factor", [
     ("Dissolved oxygen (DO)", "mg/l", "dissolved_oxygen", 1.0),
     ("Dissolved oxygen (DO)", "% saturation", "dissolved_oxygen_saturation", 1.0),
+    ("Chemical oxygen demand (COD)", "mg/l", "cod", 1.0),
+    ("Biochemical oxygen demand, standard conditions", "mg/l", "bod", 1.0),
+    ("Oxygen demand, chemical (high level)", "mg/l", "cod", 1.0),
+    ("Sediment oxygen demand", "mg/l", None, 1.0),
+    ("Nitrogenous oxygen demand", "mg/l", None, 1.0),
+    ("Total oxygen demand", "mg/l", None, 1.0),
     ("Specific conductance", "uS/cm @25C", "conductivity", 1.0),
     ("Nitrate", "mg/l as N", "nitrate", 4.4268),
     ("Nitrate-N", "mg/L", "nitrate", 4.4268),

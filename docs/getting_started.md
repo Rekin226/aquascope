@@ -22,10 +22,6 @@ source .venv/bin/activate
 python -m pip install -e ".[viz]"
 ```
 
-On Windows PowerShell, after creating `.venv`, install with
-`.\.venv\Scripts\python.exe -m pip install -e ".[viz]"` and use
-`.\.venv\Scripts\python.exe` to run the example.
-
 Run this block from the repository root. It creates a return-level table, a
 Q–Q diagnostic figure, and provenance recording the precise input file hash.
 

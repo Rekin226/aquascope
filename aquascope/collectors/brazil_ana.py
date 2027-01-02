@@ -97,6 +97,12 @@ STATIONS_URL = (
     "Esta%C3%A7%C3%B5es_Hidrometeorol%C3%B3gicas_SNIRH/FeatureServer/0/query"
 )
 STATIONS_PAGE_SIZE = 1000
+STATIONS_MIN_PAGE_SIZE = 50
+# GitHub harvest runners sit far from portal1.snirh.gov.br. The 2026-12-21
+# catalog finished in 6.6 s; on 2026-12-28 the first page hit the client's
+# default 30 s read timeout three times. RNQA already uses 120 s for the same
+# ArcGIS stack.
+STATIONS_TIMEOUT = 120.0
 
 # Token is valid for 60 minutes server-side; refresh a little early.
 TOKEN_LIFETIME_SECONDS = 55 * 60
@@ -126,6 +132,18 @@ def _qc_remark(status: str | None) -> str | None:
     if status is None:
         return None
     return _QC_LABELS.get(str(status).strip())
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        text = f"{type(current).__name__}: {current}".lower()
+        if "timed out" in text or "timeout" in text:
+            return True
+        current = current.__cause__ or current.__context__
+    return False
 
 
 def _clean_float(value: object) -> float | None:
@@ -223,6 +241,7 @@ class BrazilANACollector(BaseCollector):
         senha: str | None = None,
         client: CachedHTTPClient | None = None,
         legacy_client: CachedHTTPClient | None = None,
+        stations_client: CachedHTTPClient | None = None,
     ):
         super().__init__(
             client
@@ -240,6 +259,19 @@ class BrazilANACollector(BaseCollector):
             rate_limiter=RateLimiter(max_calls=12, period_seconds=60),
             cache_ttl_seconds=86400,
         )
+        # Catalog queries go to portal1.snirh.gov.br, not HidroWebService. Tests
+        # that inject ``client`` keep using that mock; production gets a longer
+        # read timeout so a slow ArcGIS page does not fail the weekly harvest.
+        if stations_client is not None:
+            self.stations_client = stations_client
+        elif client is not None:
+            self.stations_client = client
+        else:
+            self.stations_client = CachedHTTPClient(
+                timeout=STATIONS_TIMEOUT,
+                rate_limiter=RateLimiter(max_calls=30, period_seconds=60),
+                cache_ttl_seconds=900,
+            )
         self.identificador = identificador or os.environ.get("ANA_HIDROWEB_IDENTIFICADOR")
         self.senha = senha or os.environ.get("ANA_HIDROWEB_SENHA")
         if not self.identificador or not self.senha:
@@ -303,18 +335,31 @@ class BrazilANACollector(BaseCollector):
 
         stations: list[Station] = []
         offset = 0
+        page_size = STATIONS_PAGE_SIZE
         while True:
-            page = self.client.get_json(
-                STATIONS_URL,
-                params={
-                    "where": where,
-                    "outFields": out_fields,
-                    "f": "json",
-                    "returnGeometry": "false",
-                    "resultOffset": offset,
-                    "resultRecordCount": STATIONS_PAGE_SIZE,
-                },
-            )
+            try:
+                page = self.stations_client.get_json(
+                    STATIONS_URL,
+                    params={
+                        "where": where,
+                        "outFields": out_fields,
+                        "f": "json",
+                        "returnGeometry": "false",
+                        "orderByFields": "Codigo",
+                        "resultOffset": offset,
+                        "resultRecordCount": page_size,
+                    },
+                )
+            except RuntimeError as exc:
+                if page_size > STATIONS_MIN_PAGE_SIZE and _is_timeout(exc):
+                    page_size = max(STATIONS_MIN_PAGE_SIZE, page_size // 2)
+                    logger.warning(
+                        "ANA station catalog timed out at offset %d; retrying with %d rows per page",
+                        offset,
+                        page_size,
+                    )
+                    continue
+                raise
             # ArcGIS can return an error in a successful HTTP response. A failed
             # page must not make a partial catalog look complete to the harvest.
             error = page.get("error") if isinstance(page, dict) else None
@@ -366,9 +411,10 @@ class BrazilANACollector(BaseCollector):
                 if max_items is not None and len(stations) >= max_items:
                     return stations
 
-            if len(features) < STATIONS_PAGE_SIZE:
+            exceeded = bool(page.get("exceededTransferLimit")) if isinstance(page, dict) else False
+            if len(features) < page_size and not exceeded:
                 break
-            offset += STATIONS_PAGE_SIZE
+            offset += len(features)
 
         return stations
 

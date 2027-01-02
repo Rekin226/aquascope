@@ -35,6 +35,7 @@ All notable changes to AquaScope are documented here.
 - **Net longwave radiation cites the daily equation**: `eto.net_longwave_radiation` now refers to ASCE-EWRI (2005) Eq. 18
   for its 0.3-1.0 bound on `Rs/Rso`. Eq. 45, cited in 1.8.0, is the hourly form with the same limits, so no value changes.
 - The Brazil ANA harvest keeps the previous station catalog if an ArcGIS query returns an error or a page without a valid feature list.
+- The Brazil ANA station catalog uses a 120 s read timeout and retries a timed-out page with fewer rows, so a slow SNIRH response does not fail the weekly harvest.
 
 ## [1.8.0] - 2026-12-29
 

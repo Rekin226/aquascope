@@ -12,7 +12,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from aquascope.collectors.brazil_ana import (
+    STATIONS_TIMEOUT,
     BrazilANACollector,
+    _is_timeout,
     _parse_ana_datetime,
     _parse_historical_xml,
     _qc_remark,
@@ -181,6 +183,40 @@ class TestBrazilANAStations:
         stations = collector.stations(max_items=1)
         assert len(stations) == 1
 
+    def test_default_catalog_client_allows_a_slow_snirh_page(self):
+        collector = BrazilANACollector()
+        assert collector.stations_client.timeout == STATIONS_TIMEOUT
+        assert collector.client.timeout == 30.0
+
+    def test_stations_retries_a_timed_out_page_with_fewer_rows(self, monkeypatch):
+        monkeypatch.setattr("aquascope.collectors.brazil_ana.STATIONS_PAGE_SIZE", 4)
+        monkeypatch.setattr("aquascope.collectors.brazil_ana.STATIONS_MIN_PAGE_SIZE", 2)
+        timeout = RuntimeError(
+            "All 3 attempts failed for https://portal1.snirh.gov.br/.../query "
+            "(ReadTimeout: The read operation timed out)"
+        )
+        short_page = {"features": FAKE_STATIONS_PAGE["features"][:1]}
+        client = MagicMock()
+        client.get_json.side_effect = [timeout, short_page]
+        stations = BrazilANACollector(client=client).stations()
+        assert [s.station_id for s in stations] == ["15400000"]
+        first, second = client.get_json.call_args_list
+        assert first.kwargs["params"]["resultRecordCount"] == 4
+        assert second.kwargs["params"]["resultRecordCount"] == 2
+        assert second.kwargs["params"]["resultOffset"] == 0
+
+    def test_stations_keeps_paging_when_arcgis_caps_the_page(self, monkeypatch):
+        monkeypatch.setattr("aquascope.collectors.brazil_ana.STATIONS_PAGE_SIZE", 10)
+        first = {
+            "features": FAKE_STATIONS_PAGE["features"][:2],
+            "exceededTransferLimit": True,
+        }
+        client = MagicMock()
+        client.get_json.side_effect = [first, {"features": []}]
+        stations = BrazilANACollector(client=client).stations()
+        assert [s.station_id for s in stations] == ["15400000", "15400001"]
+        assert client.get_json.call_args_list[1].kwargs["params"]["resultOffset"] == 2
+
 
 class TestBrazilANAFetchRaw:
     def test_fetch_raw_requires_station_ids(self):
@@ -326,6 +362,11 @@ class TestBrazilANAHelpers:
     def test_parse_ana_datetime_rejects_garbage(self):
         with pytest.raises(ValueError):
             _parse_ana_datetime("not-a-date")
+
+    def test_timeout_helper_reads_the_retry_error(self):
+        wrapped = RuntimeError("All 3 attempts failed (ReadTimeout: The read operation timed out)")
+        assert _is_timeout(wrapped)
+        assert not _is_timeout(RuntimeError("ArcGIS error 500"))
 
     def test_qc_remark_maps_known_flags(self):
         assert _qc_remark("0") is None

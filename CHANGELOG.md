@@ -8,6 +8,7 @@ All notable changes to AquaScope are documented here.
 ## [Unreleased]
 
 ### Added
+- **QGIS Processing algorithms** (#759): flood frequency, flow duration and trend analysis run from the AquaScope Gauges plugin when `aquascope.api` can be imported. Catalog search still works without that package, and the plugin points at the Explorer instead.
 - **Ghana hourly rainfall** (#922) adds `ghana_gmet` for GMet WIS2 SYNOP observations. Each reading uses the UTC report time and keeps the hour it covers. Gaps stay missing.
 - **Singapore NEA rainfall** (#927) adds five-minute totals from individual gauges to Python, the CLI and the dashboard.
   Request the latest snapshot or all pages of a Singapore date range, optionally filtered by station or bounding box.

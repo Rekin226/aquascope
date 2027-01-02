@@ -1,11 +1,11 @@
 [general]
 name=AquaScope Gauges
 qgisMinimumVersion=3.34
-description=Explore the AquaScope station catalog directly from QGIS.
-version=0.1.0
+description=Explore the AquaScope station catalog and run optional hydrological analyses from QGIS.
+version=0.2.0
 author=AquaScope contributors
 email=
-about=Search hydrological stations by name, river, or agency; identify stations in the current map extent; and open agency and AquaScope Explorer links. Reads remote catalog data over HTTPS; actual data transfer depends on GDAL and server support.
+about=Search hydrological stations by name, river, or agency; identify stations in the current map extent; and open agency and AquaScope Explorer links. When the aquascope package is importable, flood frequency, flow duration and trend analysis are available as Processing algorithms. Catalog search does not require aquascope. Reads remote catalog data over HTTPS; actual data transfer depends on GDAL and server support.
 category=Vector
 icon=
 experimental=False

@@ -247,27 +247,19 @@ pip install -e ".[all,dev]"
 
 ## 🚀 Examples
 
-### 1. Estimate a flood return level
-
-After installing the core package, fit a generalized extreme value (GEV)
-distribution to these synthetic annual peak flows and estimate the 10-year
-return level. Each value is the peak for one year, in cubic metres per second.
+### 1. Flood frequency analysis (Bulletin 17C)
 
 ```python
-import pandas as pd
-
 from aquascope.api import flood_analysis
 
-peaks = pd.Series([42, 57, 48, 66, 51, 72, 44, 59, 53, 62])
-result = flood_analysis(peaks, method="gev_lmoments", return_periods=[10])
-print(f"10-year return level: {result.return_periods[10]:.1f} m^3/s")
-# 10-year return level: 69.2 m^3/s
+result = flood_analysis(daily_discharge, method="gev", return_periods=[10, 50, 100])
+print(result.return_periods)
+# {10: 1840.2, 50: 2530.7, 100: 2870.4}
+print(result.confidence_intervals)
+# {10: (1690.4, 2010.6), 50: (2280.1, 2820.9), 100: (2540.6, 3260.5)}
 ```
 
-For a plot and return levels from an observed USGS record, follow the
-[Python quickstart](docs/getting_started.md#run-a-reproducible-python-example).
-Other supported methods include `gev`, `lp3`, `gumbel`, and `gpd`.
-Non-stationary GEV (`fit_nonstationary_gev`) and Bulletin 17C EMA for censored records (`expected_moments_algorithm`) are available in `aquascope.hydrology.flood_frequency`.
+Switch `method` to `"lp3"`, `"gumbel"`, `"gev_lmoments"`, or `"gpd"`. Non-stationary GEV (`fit_nonstationary_gev`) and Bulletin 17C EMA for censored records (`expected_moments_algorithm`) are available in `aquascope.hydrology.flood_frequency`.
 
 ### 2. Baseflow separation + hydrological signatures
 

@@ -19,6 +19,7 @@ All notable changes to AquaScope are documented here.
   workflow publishes the entry once the version is on PyPI. A test keeps `server.json` in step with the package version.
 - **Ghana source survey** (#446, #922) records how three national agencies share observations and how to read the midnight boundary in GMet’s hourly precipitation feed.
 - **Botswana and Okavango/Chobe source survey** (#446): documents source access, reuse constraints, and gaps without registering unverified collectors.
+- **Blocked-collector classification** (#897, steps 1-2): a blocked-sources list and a BLOCKED outcome in the collector sweep.
 
 ### Fixed
 - **Flow duration curves** now select the correct discharge at exact percentile boundaries such as Q29 with 100 observations.

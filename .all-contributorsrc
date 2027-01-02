@@ -518,6 +518,16 @@
         "code",
         "test"
       ]
+    },
+    {
+      "login": "cardimvitor",
+      "name": "Vitor Cardim Menezes",
+      "avatar_url": "https://avatars.githubusercontent.com/u/187562243?v=4",
+      "profile": "https://arxiv.org/abs/2507.08943",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ],
   "commitType": "docs"

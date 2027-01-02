@@ -365,7 +365,8 @@ class BrazilANACollector(BaseCollector):
             error = page.get("error") if isinstance(page, dict) else None
             if isinstance(error, dict):
                 raise RuntimeError(
-                    f"ANA station catalog at offset {offset}: ArcGIS error {error.get('code')} ({error.get('message')})"
+                    f"ANA station catalog at offset {offset}: ArcGIS error {error.get('code')} "
+                    f"({error.get('message')})"
                 )
             features = page.get("features") if isinstance(page, dict) else None
             if not isinstance(features, list):
